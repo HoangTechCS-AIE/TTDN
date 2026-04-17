@@ -1,0 +1,141 @@
+"""Admin router: employee management and document upload."""
+
+import logging
+from typing import List
+
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.database import get_db
+from app.models.schemas import EmployeeORM, EmployeeResponse, LoginRequest, LoginResponse, EmployeeCreateRequest, EmployeeUpdateRequest, DocumentLibraryItemResponse
+from app.auth.middleware import get_current_user, require_admin, create_access_token
+from app.services.hr_service import get_all_employees, get_employee_by_code
+from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries
+from app.storage.minio_client import upload_file as minio_upload
+
+router = APIRouter(tags=["admin"])
+logger = logging.getLogger(__name__)
+
+
+# ── Auth ──────────────────────────────────────────────────
+@router.post("/api/auth/login", response_model=LoginResponse)
+async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
+    """Simple login: look up employee by code and issue JWT."""
+    employee = await get_employee_by_code(db, request.employee_code)
+    if not employee:
+        raise HTTPException(status_code=401, detail="Mã nhân viên không tồn tại")
+
+    token = create_access_token(data={"sub": employee.employee_code})
+    return LoginResponse(
+        access_token=token,
+        employee_code=employee.employee_code,
+        full_name=employee.full_name,
+        role=employee.role,
+    )
+
+
+# ── Employee List (Admin) ────────────────────────────────
+@router.get("/api/admin/employees", response_model=List[EmployeeResponse])
+async def list_employees(
+    current_user: EmployeeORM = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all employees (Admin only)."""
+    employees = await get_all_employees(db)
+    return employees
+
+@router.post("/api/admin/employees", response_model=EmployeeResponse)
+async def create_employee(
+    request: EmployeeCreateRequest,
+    current_user: EmployeeORM = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    existing = await get_employee_by_code(db, request.employee_code)
+    if existing:
+        raise HTTPException(status_code=400, detail="Mã nhân viên đã tồn tại")
+    
+    emp = EmployeeORM(**request.model_dump())
+    db.add(emp)
+    await db.commit()
+    await db.refresh(emp)
+    return emp
+
+@router.put("/api/admin/employees/{emp_id}", response_model=EmployeeResponse)
+async def update_employee(
+    emp_id: int,
+    request: EmployeeUpdateRequest,
+    current_user: EmployeeORM = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(EmployeeORM).where(EmployeeORM.id == emp_id))
+    emp = result.scalar_one_or_none()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Nhân viên không tồn tại")
+        
+    update_data = request.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(emp, key, value)
+    
+    await db.commit()
+    await db.refresh(emp)
+    return emp
+
+@router.delete("/api/admin/employees/{emp_id}")
+async def delete_employee(
+    emp_id: int,
+    current_user: EmployeeORM = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(EmployeeORM).where(EmployeeORM.id == emp_id))
+    emp = result.scalar_one_or_none()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Nhân viên không tồn tại")
+        
+    await db.delete(emp)
+    await db.commit()
+    return {"message": "Đã xóa nhân viên"}
+
+
+@router.get("/api/admin/documents", response_model=List[DocumentLibraryItemResponse])
+async def list_documents(
+    current_user: EmployeeORM = Depends(require_admin),
+):
+    """List all documents that belong to the shared RAG knowledge base."""
+    return list_document_library_entries()
+
+
+# ── Document Upload (Admin) ──────────────────────────────
+@router.post("/api/admin/upload")
+async def upload_document(
+    file: UploadFile = File(...),
+    current_user: EmployeeORM = Depends(require_admin),
+):
+    """Upload a .docx file: store in MinIO and ingest into ChromaDB."""
+    if not file.filename.endswith(".docx"):
+        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file .docx")
+
+    file_data = await file.read()
+    local_path = save_uploaded_document_locally(file.filename, file_data)
+    storage_targets = ["local"]
+    warnings = []
+
+    try:
+        minio_upload(file.filename, file_data, content_type=file.content_type)
+        storage_targets.append("minio")
+    except Exception as exc:
+        logger.warning("MinIO unavailable for %s: %s", file.filename, exc)
+        warnings.append("MinIO hiện không khả dụng, file được lưu tạm ở local storage.")
+
+    chunk_count = ingest_document(local_path, file.filename)
+
+    message = f"Tài liệu '{file.filename}' đã được upload và xử lý thành công."
+    if warnings:
+        message = f"{message} {' '.join(warnings)}"
+
+    return {
+        "message": message,
+        "chunks_created": chunk_count,
+        "storage_targets": storage_targets,
+        "warnings": warnings,
+    }

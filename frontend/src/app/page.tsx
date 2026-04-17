@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { login } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+export default function LoginPage() {
+  const [employeeCode, setEmployeeCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const { setUser } = useAuth();
+  const router = useRouter();
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!employeeCode.trim()) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await login(employeeCode.trim());
+      setUser(data);
+      router.push("/chat");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Đăng nhập thất bại");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-surface text-on-surface overflow-x-hidden p-6 font-inter">
+      {/* Top Branding */}
+      <header className="absolute top-0 left-0 w-full flex items-center justify-between px-6 py-6 z-50">
+        <div className="flex items-center gap-2 font-bold tracking-tight">
+          <span className="material-symbols-outlined text-primary text-[28px]">smart_toy</span>
+          <span className="text-xl text-primary">ChatHRMS</span>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-grow flex flex-col items-center justify-center w-full max-w-[400px] animate-fade-in mt-12 pb-20">
+
+        <div className="text-center space-y-3 mb-10">
+          <h1 className="text-[2.5rem] font-bold tracking-tight text-on-surface">Welcome back</h1>
+          <p className="text-on-surface-variant text-base">Enter your Employee ID to continue</p>
+        </div>
+
+        <form onSubmit={handleLogin} className="w-full space-y-5">
+          <div className="relative">
+            <input
+              id="employee_id"
+              type="text"
+              value={employeeCode}
+              onChange={(e) => setEmployeeCode(e.target.value)}
+              placeholder="Employee ID"
+              className="w-full bg-surface border border-outline px-5 py-4 rounded-xl text-on-surface text-base outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-outline-variant"
+              autoFocus
+            />
+          </div>
+
+          {error && (
+            <div className="text-error text-sm font-medium text-center bg-error/10 py-2.5 rounded-lg border border-error/20">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading || !employeeCode.trim()}
+            className="w-full bg-primary text-on-primary py-4 rounded-full font-semibold text-base hover:bg-primary-container transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+          >
+            {loading ? "Continuing..." : "Continue"}
+          </button>
+
+          <div className="text-center mt-6">
+            <p className="text-sm font-medium text-on-surface-variant">
+              Need help? <a href="#" className="underline hover:text-primary">Contact IT Support</a>
+            </p>
+          </div>
+        </form>
+
+      </main>
+    </div>
+  );
+}
