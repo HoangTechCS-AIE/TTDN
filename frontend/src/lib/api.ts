@@ -301,6 +301,18 @@ export async function getChatSessions(): Promise<ChatSession[]> {
   return request<ChatSession[]>("/api/chat/sessions");
 }
 
+export async function deleteChatSession(sessionId: string): Promise<{ message: string }> {
+  return request<{ message: string }>(`/api/chat/sessions/${sessionId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function deleteAllChatSessions(): Promise<{ message: string }> {
+  return request<{ message: string }>("/api/chat/sessions", {
+    method: "DELETE",
+  });
+}
+
 export async function getChatHistory(sessionId: string): Promise<ChatMessageHistory[]> {
   return request<ChatMessageHistory[]>(`/api/chat/history/${sessionId}`);
 }

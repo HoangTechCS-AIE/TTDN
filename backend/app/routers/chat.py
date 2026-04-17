@@ -100,6 +100,24 @@ async def _get_or_create_session(
     return conversation_id, chat_history
 
 
+async def _get_owned_session(
+    session_id: str,
+    current_user: EmployeeORM,
+    db: AsyncSession,
+) -> ChatSessionORM:
+    """Fetch a session and ensure it belongs to the current user."""
+    result = await db.execute(
+        select(ChatSessionORM).where(
+            ChatSessionORM.id == session_id,
+            ChatSessionORM.employee_id == current_user.id,
+        )
+    )
+    session = result.scalar_one_or_none()
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return session
+
+
 async def _extract_file_text(file: Optional[UploadFile]) -> tuple[str, Optional[str]]:
     """Read an optional .docx upload into plain text."""
     if not file:
@@ -305,6 +323,49 @@ async def get_sessions(
     )
     return result.scalars().all()
 
+
+@router.delete("/sessions/{session_id}")
+async def delete_session(
+    session_id: str,
+    current_user: EmployeeORM = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a single conversation and all of its messages."""
+    session = await _get_owned_session(session_id, current_user, db)
+
+    msg_result = await db.execute(
+        select(ChatMessageORM).where(ChatMessageORM.session_id == session_id)
+    )
+    for message in msg_result.scalars().all():
+        await db.delete(message)
+
+    await db.delete(session)
+    await db.commit()
+    return {"message": "Conversation deleted"}
+
+
+@router.delete("/sessions")
+async def delete_all_sessions(
+    current_user: EmployeeORM = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete all conversations for the current user."""
+    sessions_result = await db.execute(
+        select(ChatSessionORM).where(ChatSessionORM.employee_id == current_user.id)
+    )
+    sessions = sessions_result.scalars().all()
+
+    for session in sessions:
+        msg_result = await db.execute(
+            select(ChatMessageORM).where(ChatMessageORM.session_id == session.id)
+        )
+        for message in msg_result.scalars().all():
+            await db.delete(message)
+        await db.delete(session)
+
+    await db.commit()
+    return {"message": "All conversations deleted"}
+
 @router.get("/history/{session_id}", response_model=List[ChatMessageResponse])
 async def get_history(
     session_id: str,
@@ -312,10 +373,7 @@ async def get_history(
     db: AsyncSession = Depends(get_db),
 ):
     # Verify ownership
-    result = await db.execute(select(ChatSessionORM).where(ChatSessionORM.id == session_id, ChatSessionORM.employee_id == current_user.id))
-    session = result.scalar_one_or_none()
-    if not session:
-        raise HTTPException(status_code=404, detail="Conversation not found")
+    await _get_owned_session(session_id, current_user, db)
         
     msg_result = await db.execute(
         select(ChatMessageORM)

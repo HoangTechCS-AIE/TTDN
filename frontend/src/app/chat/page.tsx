@@ -9,6 +9,8 @@ import {
     ChatStreamError,
     TicketResponse,
     ToolCall,
+    deleteAllChatSessions,
+    deleteChatSession,
     getAllTickets,
     getChatHistory,
     getChatSessions,
@@ -83,6 +85,45 @@ export default function ChatPage() {
         setActiveForm(null);
         setStreamHasContent(false);
         setSidebarOpen(false);
+    };
+
+    const handleDeleteSession = async (sessionId: string) => {
+        const confirmed = window.confirm("Xóa cuộc hội thoại này?");
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            await deleteChatSession(sessionId);
+            setSessions((prev) => prev.filter((session) => session.id !== sessionId));
+
+            if (conversationId === sessionId) {
+                handleNewChat();
+            }
+        } catch (err) {
+            console.error("Failed to delete session", err);
+            window.alert(err instanceof Error ? err.message : "Không thể xóa hội thoại");
+        }
+    };
+
+    const handleDeleteAllSessions = async () => {
+        if (sessions.length === 0) {
+            return;
+        }
+
+        const confirmed = window.confirm("Xóa toàn bộ lịch sử hội thoại?");
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            await deleteAllChatSessions();
+            setSessions([]);
+            handleNewChat();
+        } catch (err) {
+            console.error("Failed to delete all sessions", err);
+            window.alert(err instanceof Error ? err.message : "Không thể xóa lịch sử hội thoại");
+        }
     };
 
     const refreshMyTickets = async () => {
@@ -299,31 +340,49 @@ export default function ChatPage() {
             {/* Sidebar */}
             <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-surface-container border-r border-outline/30 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
                 <div className="p-4 flex justify-between items-center h-14">
-                    <span className="font-semibold tracking-tight text-on-surface">Chat History</span>
+                    <span className="font-semibold tracking-[0.18em] uppercase text-on-surface">Savvycom</span>
                     <button onClick={() => setSidebarOpen(false)} className="md:hidden w-8 h-8 flex items-center justify-center rounded hover:bg-surface-container-high transition-colors">
                         <span className="material-symbols-outlined text-[20px] text-on-surface-variant">close</span>
                     </button>
-                    <button onClick={handleNewChat} className="hidden md:flex w-8 h-8 items-center justify-center rounded hover:bg-surface-container-high transition-colors" title="New Chat">
-                        <span className="material-symbols-outlined text-[20px] text-on-surface-variant">edit_square</span>
-                    </button>
                 </div>
                 <div className="p-3">
-                    <button
-                        onClick={handleNewChat}
-                        className="md:hidden w-full flex items-center justify-center px-4 py-2 bg-surface text-on-surface text-sm border border-outline/50 rounded-xl hover:bg-surface-container-high transition-colors mb-4 font-medium shadow-sm"
-                    >
-                        <span>New Chat</span>
-                    </button>
+                    <div className="mb-4 grid grid-cols-1 gap-2 md:grid-cols-2">
+                        <button
+                            onClick={handleNewChat}
+                            className="w-full flex items-center justify-center px-4 py-2 bg-surface text-on-surface text-sm border border-outline/50 rounded-xl hover:bg-surface-container-high transition-colors font-medium shadow-sm"
+                        >
+                            <span>New Chat</span>
+                        </button>
+                        <button
+                            onClick={handleDeleteAllSessions}
+                            disabled={sessions.length === 0}
+                            className="w-full flex items-center justify-center px-4 py-2 bg-surface text-on-surface text-sm border border-outline/50 rounded-xl hover:bg-surface-container-high transition-colors font-medium shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <span>Clear History</span>
+                        </button>
+                    </div>
 
                     <div className="space-y-1 overflow-y-auto max-h-[calc(100vh-120px)] pb-10">
                         {sessions.map(s => (
-                            <button
+                            <div
                                 key={s.id}
-                                onClick={() => loadSession(s.id)}
-                                className={`w-full text-left px-3 py-2.5 rounded-xl text-[13.5px] truncate transition-colors focus:outline-none ${conversationId === s.id ? 'bg-surface text-on-surface font-medium shadow-sm' : 'text-on-surface-variant hover:bg-surface hover:text-on-surface'}`}
+                                className={`group flex items-center gap-2 rounded-xl px-2 py-1 transition-colors ${conversationId === s.id ? 'bg-surface shadow-sm' : 'hover:bg-surface'}`}
                             >
-                                {s.title}
-                            </button>
+                                <button
+                                    onClick={() => loadSession(s.id)}
+                                    className={`min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 text-left text-[13.5px] transition-colors focus:outline-none ${conversationId === s.id ? 'text-on-surface font-medium' : 'text-on-surface-variant group-hover:text-on-surface'}`}
+                                    title={s.title}
+                                >
+                                    {s.title}
+                                </button>
+                                <button
+                                    onClick={() => void handleDeleteSession(s.id)}
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-error"
+                                    title="Xóa hội thoại"
+                                >
+                                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                                </button>
+                            </div>
                         ))}
                         {sessions.length === 0 && (
                             <p className="text-xs text-center text-on-surface-variant/50 mt-4">Không có trò chuyện nào</p>
@@ -341,14 +400,18 @@ export default function ChatPage() {
             <div className="flex-1 flex flex-col min-w-0 relative bg-surface">
                 {/* Header */}
                 <header className="absolute top-0 w-full z-30 bg-surface/90 backdrop-blur-md">
-                    <div className={`${chatShellWidthClass} mx-auto flex h-14 items-center justify-between px-4 md:px-6 xl:px-10`}>
+                    <div className={`${chatShellWidthClass} mx-auto grid h-14 grid-cols-[auto_1fr_auto] items-center px-4 md:px-6 xl:px-10`}>
                         <div className="flex items-center gap-2">
                             <button onClick={() => setSidebarOpen(true)} className="md:hidden w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface transition-colors">
                                 <span className="material-symbols-outlined text-[20px]">menu</span>
                             </button>
-                            <h1 className="text-base font-semibold tracking-tight text-on-surface hidden md:block">ChatHRMS</h1>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex justify-center px-3">
+                            <h1 className="max-w-full truncate text-base font-semibold tracking-tight text-on-surface">
+                                ChatHRMS
+                            </h1>
+                        </div>
+                        <div className="flex items-center justify-end gap-3">
                             <div className="flex items-center gap-1.5 border-r border-outline/30 pr-3">
                                 {isAdmin && (
                                     <button
