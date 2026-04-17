@@ -57,6 +57,15 @@ DECLINE_TOKENS = {
     "khong", "không", "no", "n", "chua", "chưa", "thoi", "thôi",
     "dung", "dừng", "huy", "hủy", "cancel",
 }
+CONTRACT_INTENT_TOKENS = {
+    "hop dong", "hợp đồng", "contract", "hdld", "labor contract",
+}
+EMPLOYEE_INFO_TOKENS = {
+    "thong tin ca nhan", "thông tin cá nhân", "thong tin cua toi", "thông tin của tôi",
+    "luong", "lương", "phep", "phép", "nghi phep", "nghỉ phép",
+    "cham cong", "chấm công", "check in", "check out", "salary",
+    "attendance", "leave balance", "personal info", "profile", "ho so", "hồ sơ",
+}
 
 
 def get_base_llm() -> ChatOpenAI:
@@ -97,6 +106,7 @@ def normalize_confirmation_text(text: str) -> str:
     """Normalize text for simple yes/no intent matching."""
     text = unicodedata.normalize("NFKD", text.lower())
     text = "".join(char for char in text if not unicodedata.combining(char))
+    text = text.replace("đ", "d")
     text = re.sub(r"[^\w\s]", " ", text)
     return " ".join(text.split())
 
@@ -122,23 +132,89 @@ def render_bilingual_message(vietnamese: str, english: str) -> str:
     return f"Tiếng Việt\n{vietnamese}\n\nEnglish\n{english}"
 
 
+def extract_text_content(content) -> str:
+    """Normalize model output into a plain string."""
+    if isinstance(content, str):
+        return content.strip()
+
+    if isinstance(content, list):
+        text_parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                text_parts.append(part)
+                continue
+
+            if isinstance(part, dict) and part.get("type") == "text":
+                text_parts.append(part.get("text", ""))
+
+        return "".join(text_parts).strip()
+
+    return str(content).strip()
+
+
+def is_contract_intent(text: str) -> bool:
+    """Detect when the user specifically asks for contract details."""
+    normalized = normalize_confirmation_text(text)
+    return any(token in normalized for token in CONTRACT_INTENT_TOKENS)
+
+
+def is_employee_info_intent(text: str) -> bool:
+    """Detect common self-service queries about employee information."""
+    normalized = normalize_confirmation_text(text)
+    return any(token in normalized for token in EMPLOYEE_INFO_TOKENS) or is_contract_intent(text)
+
+
 def format_bilingual_response(llm: ChatOpenAI, content: str) -> str:
     """Normalize assistant output into the required bilingual layout."""
-    normalized = content.lower()
+    normalized_content = content.strip()
+    if not normalized_content:
+        return render_bilingual_message(
+            "Hiện chưa có nội dung để trả lời.",
+            "There is no content available to answer yet.",
+        )
+
+    normalized = normalized_content.lower()
     if "tiếng việt" in normalized and "english" in normalized:
-        return content
+        return normalized_content
 
     try:
         formatted = llm.invoke([
             SystemMessage(content=FORMATTER_PROMPT),
-            HumanMessage(content=content),
+            HumanMessage(content=normalized_content),
         ])
-        return formatted.content
+        formatted_text = extract_text_content(formatted.content)
+        if not formatted_text:
+            raise ValueError("Formatter returned empty content")
+        return formatted_text
     except Exception:
         return render_bilingual_message(
-            content,
+            normalized_content,
             "English translation is temporarily unavailable.",
         )
+
+
+def build_contract_unavailable_response(info_text: str) -> dict:
+    """Return a deterministic reply when contract details are not modeled yet."""
+    vietnamese = (
+        "Hiện hệ thống chưa lưu dữ liệu chi tiết hợp đồng như loại hợp đồng, "
+        "ngày hiệu lực, ngày hết hạn hoặc phụ lục hợp đồng."
+    )
+    english = (
+        "The system does not currently store detailed contract data such as "
+        "contract type, effective date, expiry date, or contract appendices."
+    )
+
+    if info_text and "Không tìm thấy thông tin nhân viên." not in info_text:
+        vietnamese += f"\n\nDưới đây là thông tin nhân sự hiện có trong hệ thống:\n{info_text}"
+        english += (
+            "\n\nBelow is the employee information that is currently available in the system:"
+            f"\n{info_text}"
+        )
+
+    return {
+        "response": render_bilingual_message(vietnamese, english),
+        "tool_call": None,
+    }
 
 
 def build_form_response(form_type: str) -> dict:
@@ -250,6 +326,17 @@ async def process_chat(
     if pending_form_type and is_decline_message(message):
         return build_confirmation_declined_response()
 
+    if is_contract_intent(message):
+        info_text = await get_employee_info_text(db, employee_id)
+        return build_contract_unavailable_response(info_text)
+
+    if is_employee_info_intent(message):
+        info_text = await get_employee_info_text(db, employee_id)
+        return {
+            "response": format_bilingual_response(base_llm, info_text),
+            "tool_call": None,
+        }
+
     system_msg = SystemMessage(content=SYSTEM_PROMPT.format(
         employee_id=employee_id,
         employee_name=employee_name,
@@ -301,6 +388,8 @@ async def process_chat(
                         "tool_call": None,
                     }
                 info_text = await get_employee_info_text(db, emp_id)
+                if is_contract_intent(message):
+                    return build_contract_unavailable_response(info_text)
                 return {
                     "response": format_bilingual_response(base_llm, info_text),
                     "tool_call": None,

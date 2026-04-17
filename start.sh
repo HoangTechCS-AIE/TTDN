@@ -1,34 +1,154 @@
 #!/bin/bash
 
+set -u
+
 # Tăng giới hạn file mở để fix lỗi OS Error 24 (Too many open files)
 ulimit -n 65536
 
+REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
+BACKEND_DIR="$REPO_ROOT/backend"
+FRONTEND_DIR="$REPO_ROOT/frontend"
+BACKEND_BIN="/home/hahoang/miniconda3/envs/chathrms/bin/uvicorn"
+
+BACKEND_PID=""
+FRONTEND_PID=""
+STARTED_BACKEND=0
+STARTED_FRONTEND=0
+
 echo "🚀 Khởi động hệ thống ChatHRMS..."
 
-# Hàm bắt tín hiệu Ctrl+C để dọn dẹp tiến trình con
+get_listen_pid() {
+    local port="$1"
+    local pid
+
+    pid="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -n 1)"
+    if [[ -n "$pid" ]]; then
+        echo "$pid"
+        return
+    fi
+
+    if command -v ss >/dev/null 2>&1; then
+        ss -ltnp "sport = :$port" 2>/dev/null \
+            | awk 'NR > 1 { if (match($0, /pid=([0-9]+)/, found)) { print found[1]; exit } }'
+    fi
+}
+
+get_process_cmd() {
+    local pid="$1"
+    ps -p "$pid" -o command= 2>/dev/null
+}
+
+get_process_cwd() {
+    local pid="$1"
+    readlink "/proc/$pid/cwd" 2>/dev/null || true
+}
+
+is_chathrms_backend() {
+    local pid="$1"
+    local cmd cwd
+    cmd="$(get_process_cmd "$pid")"
+    cwd="$(get_process_cwd "$pid")"
+    [[ -n "$cmd" && "$cmd" == *"uvicorn"* && "$cmd" == *"app.main:app"* && "$cwd" == "$BACKEND_DIR" ]]
+}
+
+is_chathrms_frontend() {
+    local pid="$1"
+    local cmd cwd
+    cmd="$(get_process_cmd "$pid")"
+    cwd="$(get_process_cwd "$pid")"
+    [[ -n "$cmd" && "$cmd" == *"next"* && "$cwd" == "$FRONTEND_DIR" ]]
+}
+
 cleanup() {
     echo ""
     echo "🛑 Đang tắt các dịch vụ..."
-    kill $BACKEND_PID $FRONTEND_PID 2>/dev/null
+
+    if [[ "$STARTED_BACKEND" -eq 1 && -n "$BACKEND_PID" ]]; then
+        kill "$BACKEND_PID" 2>/dev/null || true
+    fi
+
+    if [[ "$STARTED_FRONTEND" -eq 1 && -n "$FRONTEND_PID" ]]; then
+        kill "$FRONTEND_PID" 2>/dev/null || true
+    fi
+
     exit
 }
 
-# Đăng ký hàm cleanup khi nhận SIGINT (Ctrl+C)
-trap cleanup SIGINT
+abort_startup() {
+    local message="$1"
+    echo "❌ $message"
 
-# 1. Chạy Backend (FastAPI) trong background với môi trường Conda
-echo "📦 Khởi chạy Backend tại Port 8000..."
-cd backend
-/home/hahoang/miniconda3/envs/chathrms/bin/uvicorn app.main:app --port 8000 &
-BACKEND_PID=$!
-cd ..
+    if [[ "$STARTED_BACKEND" -eq 1 && -n "$BACKEND_PID" ]]; then
+        kill "$BACKEND_PID" 2>/dev/null || true
+    fi
 
-# 2. Chạy Frontend (Next.js) trong background
-echo "🎨 Khởi chạy Frontend tại Port 3000..."
-cd frontend
-npm run start &
-FRONTEND_PID=$!
-cd ..
+    if [[ "$STARTED_FRONTEND" -eq 1 && -n "$FRONTEND_PID" ]]; then
+        kill "$FRONTEND_PID" 2>/dev/null || true
+    fi
+
+    exit 1
+}
+
+trap cleanup SIGINT SIGTERM
+
+start_backend() {
+    local existing_pid
+    existing_pid="$(get_listen_pid 8000)"
+
+    echo "📦 Khởi chạy Backend tại Port 8000..."
+
+    if [[ -n "$existing_pid" ]]; then
+        if is_chathrms_backend "$existing_pid"; then
+            echo "ℹ️ Backend ChatHRMS đã chạy sẵn trên port 8000 (PID $existing_pid), sẽ reuse."
+            return
+        fi
+
+        abort_startup "Port 8000 đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
+    fi
+
+    (
+        cd "$BACKEND_DIR" || exit 1
+        "$BACKEND_BIN" app.main:app --port 8000
+    ) &
+    BACKEND_PID=$!
+    STARTED_BACKEND=1
+
+    sleep 1
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+        abort_startup "Backend khởi động thất bại."
+    fi
+}
+
+start_frontend() {
+    local existing_pid
+    existing_pid="$(get_listen_pid 3000)"
+
+    echo "🎨 Khởi chạy Frontend tại Port 3000..."
+
+    if [[ -n "$existing_pid" ]]; then
+        if is_chathrms_frontend "$existing_pid"; then
+            echo "ℹ️ Frontend ChatHRMS đã chạy sẵn trên port 3000 (PID $existing_pid), sẽ reuse."
+            return
+        fi
+
+        abort_startup "Port 3000 đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
+    fi
+
+    (
+        cd "$FRONTEND_DIR" || exit 1
+        npm run start
+    ) &
+    FRONTEND_PID=$!
+    STARTED_FRONTEND=1
+
+    sleep 1
+    if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+        abort_startup "Frontend khởi động thất bại."
+    fi
+}
+
+start_backend
+start_frontend
 
 echo "=================================================="
 echo "✅ Hệ thống đã sẵn sàng!"
@@ -37,5 +157,4 @@ echo "👉 Backend (API):    http://localhost:8000/docs"
 echo "💡 Bấm Ctrl+C để dừng tất cả dịch vụ."
 echo "=================================================="
 
-# Lệnh wait giúp script không bị thoát ngay, chờ các tiến trình con
 wait

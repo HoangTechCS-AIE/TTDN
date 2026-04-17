@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+
+set -u
+
+ulimit -n 65536 2>/dev/null || true
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND_DIR="$ROOT_DIR/backend"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+
+BACKEND_PORT="${BACKEND_PORT:-8000}"
+FRONTEND_PORT="${FRONTEND_PORT:-3000}"
+HOST="${HOST:-0.0.0.0}"
+
+BACKEND_ONLY=0
+FRONTEND_ONLY=0
+
+BACKEND_PID=""
+FRONTEND_PID=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --backend-only)
+            BACKEND_ONLY=1
+            ;;
+        --frontend-only)
+            FRONTEND_ONLY=1
+            ;;
+        --help|-h)
+            cat <<'EOF'
+Usage: ./run_all_server [options]
+
+Options:
+  --backend-only   Start only backend (FastAPI)
+  --frontend-only  Start only frontend (Next.js)
+  -h, --help       Show this help
+
+Environment variables:
+  BACKEND_PORT (default: 8000)
+  FRONTEND_PORT (default: 3000)
+  HOST (default: 0.0.0.0)
+  UVICORN_BIN (optional absolute path to uvicorn)
+EOF
+            exit 0
+            ;;
+        *)
+            echo "❌ Unknown option: $1"
+            echo "Use --help to see available options."
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+if [[ "$BACKEND_ONLY" -eq 1 && "$FRONTEND_ONLY" -eq 1 ]]; then
+    echo "❌ Cannot use --backend-only and --frontend-only together."
+    exit 1
+fi
+
+has_cmd() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+wait_for_http() {
+    local url="$1"
+    local retries="${2:-20}"
+    local sleep_seconds="${3:-1}"
+
+    for _ in $(seq 1 "$retries"); do
+        if has_cmd curl && curl -fsS "$url" >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep "$sleep_seconds"
+    done
+
+    return 1
+}
+
+cleanup() {
+    echo ""
+    echo "🛑 Stopping services..."
+
+    if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
+        kill "$BACKEND_PID" 2>/dev/null || true
+    fi
+
+    if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
+        kill "$FRONTEND_PID" 2>/dev/null || true
+    fi
+}
+
+trap cleanup INT TERM
+
+echo "🚀 Starting ChatHRMS on server..."
+
+started_any=0
+
+start_backend() {
+    echo "📦 Starting Backend on port ${BACKEND_PORT}..."
+
+    if [[ ! -d "$BACKEND_DIR" ]]; then
+        echo "❌ Backend directory not found: $BACKEND_DIR"
+        return 1
+    fi
+
+    pushd "$BACKEND_DIR" >/dev/null || return 1
+
+    local -a uvicorn_cmd
+
+    if [[ -n "${UVICORN_BIN:-}" ]]; then
+        if [[ -x "$UVICORN_BIN" ]]; then
+            uvicorn_cmd=("$UVICORN_BIN")
+        else
+            echo "❌ UVICORN_BIN is set but not executable: $UVICORN_BIN"
+            popd >/dev/null || true
+            return 1
+        fi
+    elif has_cmd uvicorn; then
+        uvicorn_cmd=("$(command -v uvicorn)")
+    elif has_cmd python3; then
+        uvicorn_cmd=(python3 -m uvicorn)
+    elif has_cmd python; then
+        uvicorn_cmd=(python -m uvicorn)
+    else
+        echo "❌ No uvicorn/python found. Install backend dependencies first."
+        popd >/dev/null || true
+        return 1
+    fi
+
+    "${uvicorn_cmd[@]}" app.main:app --host "$HOST" --port "$BACKEND_PORT" &
+    BACKEND_PID=$!
+
+    popd >/dev/null || true
+
+    if wait_for_http "http://127.0.0.1:${BACKEND_PORT}/docs" 20 1; then
+        echo "✅ Backend ready: http://127.0.0.1:${BACKEND_PORT}/docs"
+        started_any=1
+        return 0
+    fi
+
+    echo "⚠️ Backend process started (PID: $BACKEND_PID) but health check timeout."
+    started_any=1
+    return 0
+}
+
+start_frontend() {
+    echo "🎨 Starting Frontend on port ${FRONTEND_PORT}..."
+
+    if [[ ! -d "$FRONTEND_DIR" ]]; then
+        echo "❌ Frontend directory not found: $FRONTEND_DIR"
+        return 1
+    fi
+
+    if ! has_cmd npm; then
+        echo "⚠️ npm not found. Skipping frontend."
+        return 0
+    fi
+
+    pushd "$FRONTEND_DIR" >/dev/null || return 1
+
+    if [[ ! -d node_modules ]]; then
+        echo "⚠️ node_modules not found. Run 'npm install' in frontend first. Skipping frontend."
+        popd >/dev/null || true
+        return 0
+    fi
+
+    if [[ -d .next ]]; then
+        npm run start -- --hostname "$HOST" --port "$FRONTEND_PORT" &
+    else
+        echo "ℹ️ .next build not found, using dev mode."
+        npm run dev -- --hostname "$HOST" --port "$FRONTEND_PORT" &
+    fi
+
+    FRONTEND_PID=$!
+
+    popd >/dev/null || true
+
+    if wait_for_http "http://127.0.0.1:${FRONTEND_PORT}" 25 1; then
+        echo "✅ Frontend ready: http://127.0.0.1:${FRONTEND_PORT}"
+        started_any=1
+        return 0
+    fi
+
+    echo "⚠️ Frontend process started (PID: $FRONTEND_PID) but health check timeout."
+    started_any=1
+    return 0
+}
+
+if [[ "$FRONTEND_ONLY" -eq 0 ]]; then
+    start_backend || true
+fi
+
+if [[ "$BACKEND_ONLY" -eq 0 ]]; then
+    start_frontend || true
+fi
+
+if [[ "$started_any" -eq 0 ]]; then
+    echo "❌ No service started successfully."
+    exit 1
+fi
+
+echo "=================================================="
+echo "✅ Startup sequence finished."
+if [[ -n "$BACKEND_PID" ]]; then
+    echo "👉 Backend:  http://127.0.0.1:${BACKEND_PORT}/docs (PID: $BACKEND_PID)"
+fi
+if [[ -n "$FRONTEND_PID" ]]; then
+    echo "👉 Frontend: http://127.0.0.1:${FRONTEND_PORT} (PID: $FRONTEND_PID)"
+fi
+echo "💡 Press Ctrl+C to stop all started services."
+echo "=================================================="
+
+if [[ -n "$BACKEND_PID" && -n "$FRONTEND_PID" ]]; then
+    wait -n "$BACKEND_PID" "$FRONTEND_PID"
+elif [[ -n "$BACKEND_PID" ]]; then
+    wait "$BACKEND_PID"
+elif [[ -n "$FRONTEND_PID" ]]; then
+    wait "$FRONTEND_PID"
+fi
+
+cleanup
