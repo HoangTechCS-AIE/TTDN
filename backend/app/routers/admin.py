@@ -4,11 +4,24 @@ import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.database import get_db
-from app.models.schemas import EmployeeORM, EmployeeResponse, LoginRequest, LoginResponse, EmployeeCreateRequest, EmployeeUpdateRequest, DocumentLibraryItemResponse
+from app.models.schemas import (
+    AttendanceORM,
+    ChatMessageORM,
+    ChatSessionORM,
+    DocumentLibraryItemResponse,
+    EmployeeCreateRequest,
+    EmployeeORM,
+    EmployeeResponse,
+    EmployeeUpdateRequest,
+    LeaveBalanceORM,
+    LoginRequest,
+    LoginResponse,
+    TicketORM,
+)
 from app.auth.middleware import get_current_user, require_admin, create_access_token
 from app.services.hr_service import get_all_employees, get_employee_by_code
 from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries
@@ -91,7 +104,22 @@ async def delete_employee(
     emp = result.scalar_one_or_none()
     if not emp:
         raise HTTPException(status_code=404, detail="Nhân viên không tồn tại")
-        
+
+    session_ids_result = await db.execute(
+        select(ChatSessionORM.id).where(ChatSessionORM.employee_id == emp_id)
+    )
+    session_ids = session_ids_result.scalars().all()
+    if session_ids:
+        await db.execute(
+            delete(ChatMessageORM).where(ChatMessageORM.session_id.in_(session_ids))
+        )
+        await db.execute(
+            delete(ChatSessionORM).where(ChatSessionORM.id.in_(session_ids))
+        )
+
+    await db.execute(delete(TicketORM).where(TicketORM.employee_id == emp_id))
+    await db.execute(delete(AttendanceORM).where(AttendanceORM.employee_id == emp_id))
+    await db.execute(delete(LeaveBalanceORM).where(LeaveBalanceORM.employee_id == emp_id))
     await db.delete(emp)
     await db.commit()
     return {"message": "Đã xóa nhân viên"}
@@ -116,20 +144,26 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file .docx")
 
     file_data = await file.read()
-    local_path = save_uploaded_document_locally(file.filename, file_data)
+    original_name = file.filename
+    local_path, stored_name = save_uploaded_document_locally(original_name, file_data)
     storage_targets = ["local"]
     warnings = []
 
+    if stored_name != original_name:
+        warnings.append(
+            f"File trùng tên nên đã được lưu thành '{stored_name}' để tránh ghi đè dữ liệu cũ."
+        )
+
     try:
-        minio_upload(file.filename, file_data, content_type=file.content_type)
+        minio_upload(stored_name, file_data, content_type=file.content_type)
         storage_targets.append("minio")
     except Exception as exc:
-        logger.warning("MinIO unavailable for %s: %s", file.filename, exc)
+        logger.warning("MinIO unavailable for %s: %s", stored_name, exc)
         warnings.append("MinIO hiện không khả dụng, file được lưu tạm ở local storage.")
 
-    chunk_count = ingest_document(local_path, file.filename)
+    chunk_count = ingest_document(local_path, stored_name)
 
-    message = f"Tài liệu '{file.filename}' đã được upload và xử lý thành công."
+    message = f"Tài liệu '{stored_name}' đã được upload và xử lý thành công."
     if warnings:
         message = f"{message} {' '.join(warnings)}"
 
@@ -137,5 +171,6 @@ async def upload_document(
         "message": message,
         "chunks_created": chunk_count,
         "storage_targets": storage_targets,
+        "stored_filename": stored_name,
         "warnings": warnings,
     }

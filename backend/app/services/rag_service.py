@@ -2,6 +2,8 @@
 
 import logging
 import re
+import unicodedata
+import threading
 from collections import Counter
 from typing import List
 
@@ -11,6 +13,7 @@ from app.services.ingest_service import (
     ensure_policy_index_synced,
     get_vectorstore,
     load_local_policy_chunks,
+    build_policy_index_state,
 )
 
 logger = logging.getLogger(__name__)
@@ -22,9 +25,33 @@ STOP_WORDS = {
 }
 
 
+_CACHED_CHUNKS = []
+_CACHED_STATE = None
+_CACHE_LOCK = threading.Lock()
+
+
+def get_cached_policy_chunks() -> List[dict]:
+    """Return local policy chunks with memory caching."""
+    global _CACHED_CHUNKS, _CACHED_STATE
+    with _CACHE_LOCK:
+        current_state = build_policy_index_state()
+        if _CACHED_STATE == current_state and _CACHED_CHUNKS:
+            return _CACHED_CHUNKS
+        _CACHED_CHUNKS = load_local_policy_chunks()
+        _CACHED_STATE = current_state
+        return _CACHED_CHUNKS
+
+
+def normalize_text(text: str) -> str:
+    """Normalize text by removing diacritics and converting to lowercase."""
+    text = unicodedata.normalize('NFKD', text).encode('ASCII', 'ignore').decode('utf-8')
+    return text.lower()
+
+
 def tokenize(text: str) -> List[str]:
     """Tokenize text into lowercase unicode word tokens."""
-    return [token.lower() for token in TOKEN_RE.findall(text)]
+    normalized = normalize_text(text)
+    return [token for token in TOKEN_RE.findall(normalized)]
 
 
 def score_chunk(query: str, text: str) -> int:
@@ -36,29 +63,30 @@ def score_chunk(query: str, text: str) -> int:
     if not query_tokens:
         return 0
 
-    text_lower = text.lower()
+    text_norm = normalize_text(text)
     text_tokens = Counter(tokenize(text))
     score = 0
 
-    if query.strip().lower() in text_lower:
+    query_norm = normalize_text(query).strip()
+    if query_norm in text_norm:
         score += 12
 
     for token in query_tokens:
         score += min(text_tokens.get(token, 0), 5)
 
     for idx in range(len(query_tokens) - 1):
-        if f"{query_tokens[idx]} {query_tokens[idx + 1]}" in text_lower:
+        if f"{query_tokens[idx]} {query_tokens[idx + 1]}" in text_norm:
             score += 3
 
     return score
 
 
-def lexical_search_policies(query: str, k: int = 4) -> List[Document]:
+def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
     """Fallback search that works even when embeddings are unavailable."""
     scored_chunks = []
-    for chunk in load_local_policy_chunks():
+    for chunk in get_cached_policy_chunks():
         score = score_chunk(query, chunk["text"])
-        if score <= 0:
+        if score <= 2:
             continue
         scored_chunks.append((
             score,
@@ -69,28 +97,45 @@ def lexical_search_policies(query: str, k: int = 4) -> List[Document]:
     return [doc for _, doc in scored_chunks[:k]]
 
 
-def search_policies(query: str, k: int = 4) -> str:
-    """Search ChromaDB for relevant HR policy chunks.
+def search_policies(query: str, k: int = 6) -> str:
+    """Search ChromaDB and lexical fallback using Hybrid Search with RRF scoring.
 
     Returns a formatted string of relevant document snippets for the LLM.
     """
-    results = []
+    vector_results = []
     try:
         ensure_policy_index_synced()
         vectorstore = get_vectorstore()
-        results = vectorstore.similarity_search(query, k=k)
+        vector_results = vectorstore.similarity_search(query, k=k * 3)
     except Exception as exc:
-        logger.warning("Vector policy search unavailable, falling back to lexical search: %s", exc)
+        logger.warning("Vector policy search unavailable: %s", exc)
 
-    if not results:
-        results = lexical_search_policies(query, k=k)
+    lexical_results = lexical_search_policies(query, k=k * 3)
 
-    if not results:
+    # Reciprocal Rank Fusion (RRF)
+    rrf_scores = {}
+    doc_map = {}
+
+    for rank, doc in enumerate(vector_results, 1):
+        chunk_id = f"{doc.metadata.get('source', '')}::chunk::{doc.metadata.get('chunk_index', 0)}"
+        rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0.0) + 1.0 / (rank + 60)
+        doc_map[chunk_id] = doc
+
+    for rank, doc in enumerate(lexical_results, 1):
+        chunk_id = f"{doc.metadata.get('source', '')}::chunk::{doc.metadata.get('chunk_index', 0)}"
+        rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0.0) + 1.0 / (rank + 60)
+        doc_map[chunk_id] = doc
+
+    # Sort chunks by RRF score descending
+    sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+    final_docs = [doc_map[chunk_id] for chunk_id, score in sorted_chunks[:k]]
+
+    if not final_docs:
         return "Không tìm thấy tài liệu nào liên quan đến câu hỏi của bạn."
 
     formatted_chunks = []
-    for i, doc in enumerate(results, 1):
-        source = doc.metadata.get("source", "Unknown")
+    for i, doc in enumerate(final_docs, 1):
+        source = doc.metadata.get("document_name") or doc.metadata.get("source", "Unknown")
         formatted_chunks.append(
             f"--- Tài liệu {i} (Nguồn: {source}) ---\n{doc.page_content}"
         )

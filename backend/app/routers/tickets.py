@@ -17,6 +17,7 @@ from app.services.ticket_service import (
     get_tickets_by_employee,
     get_all_tickets,
     update_ticket_status,
+    validate_ticket_payload,
 )
 
 router = APIRouter(prefix="/api/tickets", tags=["tickets"])
@@ -29,11 +30,19 @@ async def submit_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new ticket (after user confirms the GenUI form)."""
+    try:
+        validated_payload = validate_ticket_payload(
+            request.ticket_type.value,
+            request.payload,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     ticket = await create_ticket(
         db=db,
         employee_id=current_user.id,
         ticket_type=request.ticket_type.value,
-        payload=request.payload,
+        payload=validated_payload,
     )
     return ticket
 

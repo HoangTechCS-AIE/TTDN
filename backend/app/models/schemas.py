@@ -4,7 +4,7 @@ from datetime import date, time, datetime
 from typing import Optional, Literal
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Column, Integer, String, Float, Date, Time, DateTime, ForeignKey, JSON, Text
 from sqlalchemy.sql import func
 
@@ -104,6 +104,8 @@ class LoginResponse(BaseModel):
 
 # --- Employee ---
 class EmployeeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     employee_code: str
     full_name: str
@@ -112,9 +114,6 @@ class EmployeeResponse(BaseModel):
     level: Optional[str] = None
     base_salary: Optional[float] = None
     role: str
-
-    class Config:
-        from_attributes = True
 
 class EmployeeCreateRequest(BaseModel):
     employee_code: str
@@ -145,24 +144,22 @@ class DocumentLibraryItemResponse(BaseModel):
 
 # --- Attendance ---
 class AttendanceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     date: date
     check_in: Optional[time] = None
     check_out: Optional[time] = None
 
-    class Config:
-        from_attributes = True
-
 
 # --- Leave Balance ---
 class LeaveBalanceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     year: int
     total_days: float
     used_days: float
     remaining_days: float
-
-    class Config:
-        from_attributes = True
 
 
 # --- Ticket ---
@@ -178,22 +175,44 @@ class TicketStatusEnum(str, Enum):
 
 
 class LeavePayload(BaseModel):
-    date_from: str
-    date_to: str
-    leave_type: str = Field(
+    date_from: date
+    date_to: date
+    leave_type: Literal["paid", "unpaid", "sick", "maternity"] = Field(
         description="Loại nghỉ phép: paid (có lương), unpaid (không lương), sick (ốm), maternity (thai sản)"
     )
-    reason: str
+    reason: str = Field(min_length=1)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Lý do không được để trống.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_date_range(self):
+        if self.date_to < self.date_from:
+            raise ValueError("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")
+        return self
 
 
 class MissingCheckinPayload(BaseModel):
-    date: str
-    expected_time: str
-    check_type: str = Field(
+    date: date
+    expected_time: time
+    check_type: Literal["check_in", "check_out"] = Field(
         default="check_in",
         description="'check_in' hoặc 'check_out'"
     )
-    reason: str
+    reason: str = Field(min_length=1)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Lý do không được để trống.")
+        return value
 
 
 class TicketCreateRequest(BaseModel):
@@ -206,15 +225,14 @@ class TicketStatusUpdateRequest(BaseModel):
 
 
 class TicketResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     employee_id: int
     ticket_type: str
     status: str
     payload: dict
     created_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
 
 
 # --- Chat ---
@@ -230,20 +248,18 @@ class ChatResponse(BaseModel):
 
 
 class ChatMessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     role: str
     content: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
 
 class ChatSessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     title: str
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True

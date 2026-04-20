@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from pydantic import field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 
@@ -12,6 +12,11 @@ PROJECT_ROOT = BACKEND_DIR.parent
 
 class Settings(BaseSettings):
     """Central configuration for ChatHRMS backend."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+    )
 
     # --- App ---
     APP_NAME: str = "ChatHRMS"
@@ -72,10 +77,5 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().lower()
         return value
-
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-
 
 settings = Settings()

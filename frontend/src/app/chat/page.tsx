@@ -6,7 +6,6 @@ import { useAuth } from "@/lib/auth";
 import {
     ChatResponse,
     ChatSession,
-    ChatStreamError,
     TicketResponse,
     ToolCall,
     deleteAllChatSessions,
@@ -16,7 +15,6 @@ import {
     getChatSessions,
     getMyTickets,
     sendMessage,
-    sendMessageStream,
 } from "@/lib/api";
 import ChatMessage from "@/components/ChatMessage";
 import ChatInput from "@/components/ChatInput";
@@ -42,7 +40,6 @@ export default function ChatPage() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [ticketsPanelOpen, setTicketsPanelOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [streamHasContent, setStreamHasContent] = useState(false);
     const [ticketsLoading, setTicketsLoading] = useState(true);
     const [activeForm, setActiveForm] = useState<ToolCall | null>(null);
     const [pendingAdminTickets, setPendingAdminTickets] = useState(0);
@@ -66,7 +63,6 @@ export default function ChatPage() {
         setConversationId(id);
         setSidebarOpen(false);
         setActiveForm(null);
-        setStreamHasContent(false);
         try {
             const history = await getChatHistory(id);
             setMessages(history.map(msg => ({
@@ -83,7 +79,6 @@ export default function ChatPage() {
         setConversationId(undefined);
         setMessages([]);
         setActiveForm(null);
-        setStreamHasContent(false);
         setSidebarOpen(false);
     };
 
@@ -218,7 +213,6 @@ export default function ChatPage() {
         const initialConversationId = conversationId;
         addMessage("user", displayMsg);
         setLoading(true);
-        setStreamHasContent(false);
         setActiveForm(null);
 
         const syncConversationState = (nextConversationId?: string) => {
@@ -233,7 +227,6 @@ export default function ChatPage() {
             assistantMessageId?: string | null
         ) => {
             syncConversationState(res.conversation_id);
-            setStreamHasContent(true);
 
             if (assistantMessageId) {
                 updateMessage(assistantMessageId, {
@@ -249,74 +242,14 @@ export default function ChatPage() {
             }
         };
 
-        let assistantMessageId: string | null = null;
-        let streamedContent = "";
-        let streamStarted = false;
-
         try {
-            await sendMessageStream(text, initialConversationId, file, {
-                onMeta: ({ conversation_id }) => {
-                    streamStarted = true;
-                    syncConversationState(conversation_id);
-                },
-                onChunk: (delta) => {
-                    streamStarted = true;
-                    streamedContent += delta;
-
-                    if (!assistantMessageId) {
-                        setStreamHasContent(true);
-                        assistantMessageId = addMessage("assistant", streamedContent);
-                        return;
-                    }
-
-                    updateMessage(assistantMessageId, { content: streamedContent });
-                },
-                onToolCall: (toolCall) => {
-                    streamStarted = true;
-                    if (assistantMessageId) {
-                        updateMessage(assistantMessageId, { toolCall });
-                    }
-                    if (toolCall.type === "form") {
-                        setActiveForm(toolCall);
-                    }
-                },
-                onDone: (res) => {
-                    streamStarted = true;
-                    applyAssistantResponse(res, assistantMessageId);
-                },
-            });
+            const response = await sendMessage(text, initialConversationId, file);
+            applyAssistantResponse(response);
         } catch (err: unknown) {
-            if (
-                !streamStarted &&
-                err instanceof ChatStreamError &&
-                err.fallbackEligible
-            ) {
-                try {
-                    const fallbackResponse = await sendMessage(text, initialConversationId, file);
-                    applyAssistantResponse(fallbackResponse, assistantMessageId);
-                } catch (fallbackErr: unknown) {
-                    setStreamHasContent(true);
-                    addMessage(
-                        "assistant",
-                        `Lỗi: ${fallbackErr instanceof Error ? fallbackErr.message : "Không thể kết nối máy chủ"}`
-                    );
-                }
-            } else {
-                const errorText = `Lỗi: ${err instanceof Error ? err.message : "Không thể kết nối máy chủ"}`;
-
-                if (assistantMessageId) {
-                    setStreamHasContent(true);
-                    updateMessage(assistantMessageId, {
-                        content: streamedContent
-                            ? `${streamedContent}\n\n${errorText}`
-                            : errorText,
-                        toolCall: null,
-                    });
-                } else {
-                    setStreamHasContent(true);
-                    addMessage("assistant", errorText);
-                }
-            }
+            addMessage(
+                "assistant",
+                `Lỗi: ${err instanceof Error ? err.message : "Không thể kết nối máy chủ"}`
+            );
         } finally {
             setLoading(false);
         }
@@ -462,8 +395,8 @@ export default function ChatPage() {
                                     {[
                                         { title: "Tra cứu quy chế", desc: "Quy chế thưởng Tết là gì?" },
                                         { title: "Thông tin cá nhân", desc: "Xem chi tiết hợp đồng của tôi" },
-                                        { title: "Xin nghỉ phép", desc: "Khởi tạo đơn xin nghỉ phép" },
-                                        { title: "Chấm công", desc: "Check-in hôm qua" }
+                                        { title: "Xin nghỉ phép", desc: "Tôi muốn xin nghỉ phép" },
+                                        { title: "Chấm công", desc: "Tôi quên check-in hôm qua" }
                                     ].map((q) => (
                                         <button
                                             key={q.title}
@@ -492,7 +425,7 @@ export default function ChatPage() {
                             </div>
                         )}
 
-                        {loading && !streamHasContent && (
+                        {loading && (
                             <TypingIndicator />
                         )}
                         <div ref={messagesEndRef} />

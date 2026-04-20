@@ -1,15 +1,12 @@
-"""Chat router: main chat endpoint, streaming endpoint, and history management."""
+"""Chat router: main chat endpoint and history management."""
 
-import json
 import os
-import re
 import shutil
 import tempfile
 import uuid
-from typing import AsyncIterator, List, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,56 +26,28 @@ from app.services.ingest_service import parse_docx
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
-def _format_sse_event(event: str, data: dict) -> str:
-    """Serialize a single SSE event."""
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+def _build_session_title(message: str) -> str:
+    """Create a readable title for a new chat session."""
+    return message[:50] + "..." if len(message) > 50 else message
 
 
-def _chunk_response_text(text: str, max_chunk_size: int = 140) -> list[str]:
-    """Split assistant text into smaller SSE chunks without breaking layout badly."""
-    content = text.strip()
-    if not content:
-        return []
-
-    chunks: list[str] = []
-    buffer = ""
-    segments = re.split(r"(\n\n|\n|(?<=[.!?])\s+)", content)
-
-    for segment in segments:
-        if not segment:
-            continue
-        if buffer and len(buffer) + len(segment) > max_chunk_size:
-            chunks.append(buffer)
-            buffer = segment
-            continue
-        buffer += segment
-
-    if buffer:
-        chunks.append(buffer)
-
-    return chunks
-
-
-async def _get_or_create_session(
+async def _prepare_session_context(
     message: str,
     conversation_id: Optional[str],
     current_user: EmployeeORM,
     db: AsyncSession,
-) -> tuple[str, list[dict]]:
-    """Create a new chat session or load an existing one with its history."""
+) -> tuple[str, list[dict], Optional[ChatSessionORM]]:
+    """Load an existing session or stage a new one without persisting it yet."""
     chat_history: list[dict] = []
 
     if not conversation_id:
         conversation_id = str(uuid.uuid4())
-        title = message[:50] + "..." if len(message) > 50 else message
         session = ChatSessionORM(
             id=conversation_id,
             employee_id=current_user.id,
-            title=title,
+            title=_build_session_title(message),
         )
-        db.add(session)
-        await db.commit()
-        return conversation_id, chat_history
+        return conversation_id, chat_history, session
 
     result = await db.execute(
         select(ChatSessionORM).where(
@@ -97,7 +66,7 @@ async def _get_or_create_session(
     )
     history_msgs = msg_result.scalars().all()
     chat_history = [{"role": msg.role, "content": msg.content} for msg in history_msgs]
-    return conversation_id, chat_history
+    return conversation_id, chat_history, None
 
 
 async def _get_owned_session(
@@ -154,8 +123,12 @@ async def _persist_user_message(
     conversation_id: str,
     display_message: str,
     db: AsyncSession,
+    session: Optional[ChatSessionORM] = None,
 ) -> None:
     """Save the user's visible message into chat history."""
+    if session:
+        db.add(session)
+
     user_msg = ChatMessageORM(
         session_id=conversation_id,
         role="user",
@@ -194,9 +167,9 @@ async def _prepare_chat_context(
     file: Optional[UploadFile],
     current_user: EmployeeORM,
     db: AsyncSession,
-) -> tuple[str, list[dict], str]:
-    """Prepare conversation metadata and persist the incoming user message."""
-    conversation_id, chat_history = await _get_or_create_session(
+) -> tuple[str, list[dict], str, str, Optional[ChatSessionORM]]:
+    """Prepare conversation metadata without persisting anything yet."""
+    conversation_id, chat_history, session = await _prepare_session_context(
         message=message,
         conversation_id=conversation_id,
         current_user=current_user,
@@ -208,8 +181,7 @@ async def _prepare_chat_context(
         file_text=file_text,
         filename=filename,
     )
-    await _persist_user_message(conversation_id, display_message, db)
-    return conversation_id, chat_history, final_message
+    return conversation_id, chat_history, final_message, display_message, session
 
 @router.post("", response_model=ChatResponse)
 async def chat(
@@ -220,13 +192,14 @@ async def chat(
     db: AsyncSession = Depends(get_db),
 ):
     """Main chat endpoint: processes user messages through the AI agent."""
-    conversation_id, chat_history, final_message = await _prepare_chat_context(
+    conversation_id, chat_history, final_message, display_message, session = await _prepare_chat_context(
         message=message,
         conversation_id=conversation_id,
         file=file,
         current_user=current_user,
         db=db,
     )
+    await _persist_user_message(conversation_id, display_message, db, session=session)
 
     result = await process_chat(
         message=final_message,
@@ -243,72 +216,6 @@ async def chat(
         response=result["response"],
         tool_call=result.get("tool_call"),
         conversation_id=conversation_id,
-    )
-
-
-@router.post("/stream")
-async def stream_chat(
-    message: str = Form(...),
-    conversation_id: Optional[str] = Form(None),
-    file: Optional[UploadFile] = File(None),
-    current_user: EmployeeORM = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Stream assistant responses over SSE so the UI can render incrementally."""
-    conversation_id, chat_history, final_message = await _prepare_chat_context(
-        message=message,
-        conversation_id=conversation_id,
-        file=file,
-        current_user=current_user,
-        db=db,
-    )
-
-    async def event_stream() -> AsyncIterator[str]:
-        yield _format_sse_event("meta", {"conversation_id": conversation_id})
-
-        try:
-            result = await process_chat(
-                message=final_message,
-                employee_id=current_user.id,
-                employee_name=current_user.full_name,
-                role=current_user.role,
-                db=db,
-                chat_history=chat_history,
-            )
-
-            response_text = result["response"]
-            await _persist_assistant_message(conversation_id, response_text, db)
-
-            for chunk in _chunk_response_text(response_text):
-                yield _format_sse_event("chunk", {"delta": chunk})
-
-            if result.get("tool_call"):
-                yield _format_sse_event("tool_call", {"tool_call": result["tool_call"]})
-
-            yield _format_sse_event(
-                "done",
-                {
-                    "response": response_text,
-                    "tool_call": result.get("tool_call"),
-                    "conversation_id": conversation_id,
-                },
-            )
-        except HTTPException as exc:
-            yield _format_sse_event(
-                "error",
-                {"detail": str(exc.detail), "status_code": exc.status_code},
-            )
-        except Exception as exc:
-            yield _format_sse_event("error", {"detail": str(exc)})
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
     )
 
 @router.get("/sessions", response_model=List[ChatSessionResponse])

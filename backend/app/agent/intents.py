@@ -1,0 +1,147 @@
+"""Pure intent helpers for the ChatHRMS agent."""
+
+import re
+import unicodedata
+
+
+CONFIRMATION_EXACT_TOKENS = {
+    "co", "yes", "y", "ok", "oke", "okay",
+}
+CONFIRMATION_PHRASES = {
+    "dong y", "xac nhan", "mo form", "tao ticket", "gui di", "lam di",
+}
+DECLINE_EXACT_TOKENS = {
+    "khong", "no", "n", "chua", "thoi", "dung", "huy", "cancel",
+}
+DECLINE_PHRASES = {
+    "khong can", "khong muon", "khong co", "chua muon",
+}
+CONTRACT_INTENT_TOKENS = {
+    "hop dong", "hợp đồng", "contract", "hdld", "labor contract",
+}
+LEAVE_CONTEXT_TOKENS = {
+    "nghi phep", "nghỉ phép", "leave",
+}
+LEAVE_ACTION_TOKENS = {
+    "xin", "muon", "muốn", "dang ky", "đăng ký", "tao", "tạo",
+    "don", "đơn", "phieu", "phiếu", "request", "apply",
+}
+LEAVE_REQUEST_PHRASES = {
+    "xin nghi phep", "muon xin nghi phep", "dang ky nghi phep",
+    "tao don nghi phep", "tao phieu nghi phep",
+    "request leave", "apply leave", "leave request",
+}
+MISSING_CHECKIN_CONTEXT_TOKENS = {
+    "checkin", "check in", "checkout", "check out", "check-in", "check-out",
+    "cham cong", "chấm công", "attendance",
+}
+MISSING_CHECKIN_PROBLEM_TOKENS = {
+    "miss", "missing", "quen", "quên", "forgot", "forget",
+    "bo sung", "bổ sung", "khong co", "không có", "thieu", "thiếu",
+    "chua", "chưa", "sua cong", "sửa công",
+}
+MISSING_CHECKIN_PHRASES = {
+    "miss checkin", "miss checkout",
+    "missing checkin", "missing checkout",
+    "quen checkin", "quen checkout",
+    "quen check in", "quen check out",
+    "quen cham cong", "bo sung cham cong",
+    "forgot check in", "forgot check out",
+    "missing check in", "missing check out",
+}
+EMPLOYEE_INFO_TOKENS = {
+    "thong tin ca nhan", "thong tin cua toi", "thong tin nhan vien",
+    "ho so cua", "ho so nhan vien", "muc luong", "bang luong",
+    "luong cua toi", "luong thang nay", "phieu luong", "tra luong",
+    "ngay phep cua toi", "phep con lai", "phep du",
+    "cham cong cua", "check in cua", "check out cua",
+    "leave balance", "personal info", "my profile",
+}
+
+
+def normalize_confirmation_text(text: str) -> str:
+    """Normalize text for lightweight rule-based intent matching."""
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = text.replace("đ", "d")
+    text = re.sub(r"[^\w\s]", " ", text)
+    return " ".join(text.split())
+
+
+def contains_any_phrase(normalized_text: str, phrases: set[str]) -> bool:
+    """Match phrase tokens with word boundaries to avoid substring collisions."""
+    return any(
+        re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", normalized_text)
+        for phrase in phrases
+    )
+
+
+def is_confirmation_message(text: str) -> bool:
+    """Check whether the user's reply confirms the pending action."""
+    normalized = normalize_confirmation_text(text)
+    if not normalized:
+        return False
+
+    words = normalized.split()
+    first_word = words[0]
+
+    if first_word in DECLINE_EXACT_TOKENS or contains_any_phrase(normalized, DECLINE_PHRASES):
+        return False
+
+    return first_word in CONFIRMATION_EXACT_TOKENS or contains_any_phrase(
+        normalized,
+        CONFIRMATION_PHRASES,
+    )
+
+
+def is_decline_message(text: str) -> bool:
+    """Check whether the user's reply declines the pending action."""
+    normalized = normalize_confirmation_text(text)
+    if not normalized:
+        return False
+
+    words = normalized.split()
+    first_word = words[0]
+    return first_word in DECLINE_EXACT_TOKENS or contains_any_phrase(
+        normalized,
+        DECLINE_PHRASES,
+    )
+
+
+def is_contract_intent(text: str) -> bool:
+    """Detect when the user specifically asks for contract details."""
+    normalized = normalize_confirmation_text(text)
+    return any(token in normalized for token in CONTRACT_INTENT_TOKENS)
+
+
+def is_leave_intent(text: str) -> bool:
+    """Detect when the user wants to create a leave-request ticket."""
+    normalized = normalize_confirmation_text(text)
+
+    if any(phrase in normalized for phrase in LEAVE_REQUEST_PHRASES):
+        return True
+
+    has_leave_context = any(token in normalized for token in LEAVE_CONTEXT_TOKENS)
+    has_leave_action = any(token in normalized for token in LEAVE_ACTION_TOKENS)
+    return has_leave_context and has_leave_action
+
+
+def is_employee_info_intent(text: str) -> bool:
+    """Detect common self-service queries about employee information."""
+    if is_leave_intent(text):
+        return False
+
+    normalized = normalize_confirmation_text(text)
+    return contains_any_phrase(normalized, EMPLOYEE_INFO_TOKENS) or is_contract_intent(text)
+
+
+def is_missing_checkin_intent(text: str) -> bool:
+    """Detect attendance-correction requests without relying on tool-calling."""
+    normalized = normalize_confirmation_text(text)
+
+    if any(phrase in normalized for phrase in MISSING_CHECKIN_PHRASES):
+        return True
+
+    has_context = any(token in normalized for token in MISSING_CHECKIN_CONTEXT_TOKENS)
+    has_problem = any(token in normalized for token in MISSING_CHECKIN_PROBLEM_TOKENS)
+    return has_context and has_problem

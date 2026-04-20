@@ -23,8 +23,16 @@ def search_hr_policy(query: str) -> str:
     - Ban đời sống, chi tiêu công đoàn
     - Bất kỳ chính sách nội bộ nào khác
 
+    QUAN TRỌNG:
+    1. Hãy tạo một từ khóa tìm kiếm (search query) ngắn gọn, súc tích thay vì truyền nguyên câu hỏi của người dùng.
+       Ví dụ: User hỏi "Năm nay được nghỉ mấy ngày phép vậy em?" -> query = "số ngày nghỉ phép năm"
+    2. Nếu câu hỏi có nhiều khía cạnh, HÃY GỌI TOOL NHIỀU LẦN với các từ khóa khác nhau.
+       Ví dụ: User hỏi "điều kiện và trách nhiệm đào tạo" -> gọi 2 lần:
+         - Lần 1: query = "điều kiện tham gia đào tạo nội bộ"
+         - Lần 2: query = "trách nhiệm học viên đào tạo"
+
     Args:
-        query: Câu hỏi hoặc từ khóa cần tra cứu
+        query: TỪ KHÓA TÌM KIẾM NGẮN GỌN (tối đa 5-7 từ), không chứa stop words
     """
     return search_policies(query, k=4)
 

@@ -10,6 +10,11 @@ from typing import List
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from docx import Document as DocxDocument
+from docx.document import Document as _Document
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+from docx.table import _Cell, Table
+from docx.text.paragraph import Paragraph
 from langchain_chroma import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.embeddings import Embeddings
@@ -36,20 +41,56 @@ class LocalMiniLMEmbeddings(Embeddings):
         return self.embed_documents([text])[0]
 
 
+def iter_block_items(parent):
+    """Yield each paragraph and table child within *parent*, in document order."""
+    if isinstance(parent, _Document):
+        parent_elm = parent.element.body
+    elif isinstance(parent, _Cell):
+        parent_elm = parent._tc
+    else:
+        raise ValueError("Invalid parent type")
+        
+    for child in parent_elm.iterchildren():
+        if isinstance(child, CT_P):
+            yield Paragraph(child, parent)
+        elif isinstance(child, CT_Tbl):
+            yield Table(child, parent)
+
+
 def parse_docx(file_path: str) -> str:
-    """Extract all text from a .docx file."""
+    """Extract text from a .docx file, preserving tables and headers in order."""
     doc = DocxDocument(file_path)
     full_text = []
-    for paragraph in doc.paragraphs:
-        if paragraph.text.strip():
-            full_text.append(paragraph.text)
-    # Also extract text from tables
-    for table in doc.tables:
-        for row in table.rows:
-            row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
-            if row_text:
-                full_text.append(row_text)
-    return "\n".join(full_text)
+    
+    try:
+        for block in iter_block_items(doc):
+            if isinstance(block, Paragraph):
+                text = block.text.strip()
+                if text:
+                    style_name = block.style.name.lower() if block.style else ""
+                    if 'heading' in style_name or 'title' in style_name:
+                        full_text.append(f"\n# {text}\n")
+                    else:
+                        full_text.append(text)
+            elif isinstance(block, Table):
+                full_text.append("\n[BẢNG DỮ LIỆU]")
+                for row in block.rows:
+                    row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                    if row_text:
+                        full_text.append(f"- {row_text}")
+                full_text.append("[KẾT THÚC BẢNG]\n")
+    except Exception as exc:
+        logger.warning(f"Using fallback parsing for {file_path} due to block iter error: {exc}")
+        for paragraph in doc.paragraphs:
+            if paragraph.text.strip():
+                full_text.append(paragraph.text)
+        for table in doc.tables:
+            for row in table.rows:
+                row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                if row_text:
+                    full_text.append(row_text)
+
+    return "\n\n".join(full_text)
 
 
 def chunk_text(text: str, source_name: str) -> List[dict]:
@@ -57,7 +98,7 @@ def chunk_text(text: str, source_name: str) -> List[dict]:
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=settings.CHUNK_SIZE,
         chunk_overlap=settings.CHUNK_OVERLAP,
-        separators=["\n\n", "\n", ". ", " ", ""],
+        separators=["\n# ", "\n\n", "\n", ". ", " ", ""],
     )
     chunks = splitter.split_text(text)
     return [
@@ -73,12 +114,26 @@ def ensure_local_upload_dir() -> Path:
     return upload_dir
 
 
-def save_uploaded_document_locally(file_name: str, file_data: bytes) -> str:
-    """Persist uploaded policy files locally for lexical fallback search."""
+def build_unique_upload_name(file_name: str) -> str:
+    """Return a collision-free filename for uploaded documents."""
     safe_name = Path(file_name).name
-    target_path = ensure_local_upload_dir() / safe_name
+    target_dir = ensure_local_upload_dir()
+    candidate = Path(safe_name)
+    counter = 1
+
+    while (target_dir / candidate.name).exists():
+        candidate = Path(f"{Path(safe_name).stem} ({counter}){Path(safe_name).suffix}")
+        counter += 1
+
+    return candidate.name
+
+
+def save_uploaded_document_locally(file_name: str, file_data: bytes) -> tuple[str, str]:
+    """Persist uploaded policy files locally for lexical fallback search."""
+    stored_name = build_unique_upload_name(file_name)
+    target_path = ensure_local_upload_dir() / stored_name
     target_path.write_bytes(file_data)
-    return str(target_path)
+    return str(target_path), stored_name
 
 
 def list_policy_documents() -> List[Path]:
@@ -118,6 +173,7 @@ def load_local_policy_chunks() -> List[dict]:
 
         for chunk in chunk_text(text, file_path.name):
             chunk["metadata"]["path"] = str(file_path)
+            chunk["metadata"]["document_name"] = file_path.stem
             chunks.append(chunk)
 
     return chunks

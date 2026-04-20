@@ -29,7 +29,7 @@ get_listen_pid() {
 
     if command -v ss >/dev/null 2>&1; then
         ss -ltnp "sport = :$port" 2>/dev/null \
-            | awk 'NR > 1 { if (match($0, /pid=([0-9]+)/, found)) { print found[1]; exit } }'
+            | awk 'NR > 1 && match($0, /pid=[0-9]+/) { print substr($0, RSTART+4, RLENGTH-4); exit }'
     fi
 }
 

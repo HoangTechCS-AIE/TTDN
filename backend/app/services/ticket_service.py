@@ -1,10 +1,35 @@
 """Ticket service: create and query tickets."""
 
 from typing import List, Optional
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.schemas import TicketORM
+from app.models.schemas import (
+    LeavePayload,
+    MissingCheckinPayload,
+    TicketORM,
+    TicketTypeEnum,
+)
+
+
+def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
+    """Validate ticket payloads based on their declared ticket type."""
+    try:
+        normalized_type = TicketTypeEnum(ticket_type)
+    except ValueError as exc:
+        raise ValueError("Loại phiếu không hợp lệ.") from exc
+
+    try:
+        if normalized_type == TicketTypeEnum.leave:
+            return LeavePayload.model_validate(payload).model_dump(mode="json")
+        return MissingCheckinPayload.model_validate(payload).model_dump(mode="json")
+    except ValidationError as exc:
+        details = []
+        for error in exc.errors():
+            path = ".".join(str(part) for part in error["loc"])
+            details.append(f"{path}: {error['msg']}")
+        raise ValueError("Dữ liệu phiếu không hợp lệ. " + "; ".join(details)) from exc
 
 
 async def create_ticket(
