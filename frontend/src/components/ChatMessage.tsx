@@ -7,10 +7,14 @@ import remarkGfm from "remark-gfm";
 interface ChatMessageProps {
     role: "user" | "assistant";
     content: string;
+    isLastMessage?: boolean;
+    onConfirm?: (accept: boolean) => void;
 }
 
-function sanitizeChatContent(content: string) {
-    return content.replace(/\[\[PENDING_FORM:(leave|missing_checkin)\]\]/g, "").trim();
+function parsePendingForm(content: string) {
+    const match = content.match(/\[\[PENDING_FORM:(leave|missing_checkin)\]\]/);
+    const sanitized = content.replace(/\[\[PENDING_FORM:(leave|missing_checkin)\]\]/g, "").trim();
+    return { sanitized, pendingFormType: match ? match[1] : null };
 }
 
 function parseBilingualContent(content: string) {
@@ -59,16 +63,16 @@ function MessageBody({ content }: { content: string }) {
     );
 }
 
-export default function ChatMessage({ role, content }: ChatMessageProps) {
+export default function ChatMessage({ role, content, isLastMessage, onConfirm }: ChatMessageProps) {
     const isUser = role === "user";
-    const sanitizedContent = sanitizeChatContent(content);
-    const bilingualContent = !isUser ? parseBilingualContent(sanitizedContent) : null;
+    const { sanitized, pendingFormType } = parsePendingForm(content);
+    const bilingualContent = !isUser ? parseBilingualContent(sanitized) : null;
 
     if (isUser) {
         return (
             <div className="flex justify-end animate-fade-in w-full mb-6">
                 <div className="max-w-[82%] xl:max-w-[56rem] rounded-[24px] border border-outline/30 bg-surface-container-low px-5 py-3">
-                    <p className="text-on-surface text-[15px] leading-relaxed whitespace-pre-wrap">{sanitizedContent}</p>
+                    <p className="text-on-surface text-[15px] leading-relaxed whitespace-pre-wrap">{sanitized}</p>
                 </div>
             </div>
         );
@@ -101,7 +105,26 @@ export default function ChatMessage({ role, content }: ChatMessageProps) {
                     </div>
                 ) : (
                     <div className="rounded-2xl bg-surface/80 p-4">
-                        <MessageBody content={sanitizedContent} />
+                        <MessageBody content={sanitized} />
+                    </div>
+                )}
+
+                {isLastMessage && pendingFormType && onConfirm && (
+                    <div className="mt-4 flex flex-wrap gap-3 animate-fade-in md:px-5">
+                        <button
+                            onClick={() => onConfirm(true)}
+                            className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-[14px] font-semibold text-on-primary transition-all hover:bg-primary/90 active:scale-95 shadow-sm"
+                        >
+                            <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                            Yes, open form now
+                        </button>
+                        <button
+                            onClick={() => onConfirm(false)}
+                            className="flex items-center gap-2 rounded-xl bg-surface-container-highest px-5 py-2.5 text-[14px] font-semibold text-on-surface transition-all hover:bg-surface-container active:scale-95 border border-outline/20"
+                        >
+                            <span className="material-symbols-outlined text-[18px]">cancel</span>
+                            No, cancel request
+                        </button>
                     </div>
                 )}
             </div>
