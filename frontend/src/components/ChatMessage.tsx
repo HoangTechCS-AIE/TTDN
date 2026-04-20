@@ -116,14 +116,14 @@ export default function ChatMessage({ role, content, isLastMessage, onConfirm }:
                             className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-[14px] font-semibold text-on-primary transition-all hover:bg-primary/90 active:scale-95 shadow-sm"
                         >
                             <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                            Yes, open form now
+                            Accept
                         </button>
                         <button
                             onClick={() => onConfirm(false)}
                             className="flex items-center gap-2 rounded-xl bg-surface-container-highest px-5 py-2.5 text-[14px] font-semibold text-on-surface transition-all hover:bg-surface-container active:scale-95 border border-outline/20"
                         >
                             <span className="material-symbols-outlined text-[18px]">cancel</span>
-                            No, cancel request
+                            Reject
                         </button>
                     </div>
                 )}
