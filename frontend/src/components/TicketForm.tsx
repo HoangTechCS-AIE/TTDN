@@ -24,7 +24,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
         // Validate required fields
         for (const [key, field] of Object.entries(fields)) {
             if (field.required && !formData[key]) {
-                setError(`Kiểm tra lại: "${field.label}" là bắt buộc.`);
+                setError(`Please check: "${field.label}" is required.`);
                 return;
             }
         }
@@ -34,9 +34,9 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
 
         try {
             await submitTicket(toolCall.form_type, formData);
-            onComplete("✅ Hệ thống đã ghi nhận. Cần tôi hỗ trợ gì thêm?");
+            onComplete("✅ Ticket submitted. Do you need any other assistance?");
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Lỗi hệ thống khi gửi phiếu.");
+            setError(err instanceof Error ? err.message : "System error while submitting ticket.");
         } finally {
             setSubmitting(false);
         }
@@ -44,8 +44,8 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
 
     const formTitle =
         toolCall.form_type === "leave"
-            ? "Biểu Mẫu Nghỉ Phép"
-            : "Biểu Mẫu Chấm Công";
+            ? "Leave Request Form"
+            : "Attendance Correction Form";
 
     return (
         <div className="my-6 w-full max-w-6xl animate-fade-in">

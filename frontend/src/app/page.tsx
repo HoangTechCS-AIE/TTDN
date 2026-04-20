@@ -24,7 +24,7 @@ export default function LoginPage() {
       setUser(data);
       router.push("/chat");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Đăng nhập thất bại");
+      setError(err instanceof Error ? err.message : "Login failed");
     } finally {
       setLoading(false);
     }

@@ -7,10 +7,10 @@ import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmploy
 
 function getTicketTypeLabel(ticketType: string) {
     if (ticketType === "leave") {
-        return "Nghỉ phép";
+        return "Leave Request";
     }
     if (ticketType === "missing_checkin") {
-        return "Bổ sung chấm công";
+        return "Attendance Correction";
     }
     return ticketType;
 }
@@ -72,7 +72,7 @@ export default function AdminPage() {
             })
             .catch((err: unknown) => {
                 if (!active) return;
-                setError(err instanceof Error ? err.message : "Lỗi tải dữ liệu");
+                setError(err instanceof Error ? err.message : "Error loading data");
                 setLoadingEmps(false);
                 setLoadingTickets(false);
                 setLoadingDocuments(false);
@@ -106,8 +106,8 @@ export default function AdminPage() {
                     const typeLabel = getTicketTypeLabel(latestTicket.ticket_type);
                     setTicketNotice(
                         newTickets.length === 1
-                            ? `Có phiếu mới từ ${employeeLabel}: ${typeLabel}.`
-                            : `Có ${newTickets.length} phiếu mới vừa được gửi và đang chờ xử lý.`
+                            ? `New ticket from ${employeeLabel}: ${typeLabel}.`
+                            : `${newTickets.length} new tickets just submitted and waiting for review.`
                     );
                 }
 
@@ -150,7 +150,7 @@ export default function AdminPage() {
             const docData = await getDocuments();
             setDocuments(docData);
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Lỗi tải danh sách tài liệu");
+            setError(err instanceof Error ? err.message : "Error loading documents");
         }
     };
 
@@ -164,11 +164,11 @@ export default function AdminPage() {
 
         try {
             const result = await uploadDocument(file);
-            setUploadMsg(`${result.message} (${result.chunks_created} đoạn đã xử lý)`);
+            setUploadMsg(`${result.message} (${result.chunks_created} chunks processed)`);
             await refreshDocuments();
             setActiveTab("documents");
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Upload thất bại");
+            setError(err instanceof Error ? err.message : "Upload failed");
         } finally {
             setUploading(false);
             e.target.value = "";
@@ -196,12 +196,12 @@ export default function AdminPage() {
     };
 
     const handleDelete = async (id: number) => {
-        if (!confirm("Bạn có chắc muốn xóa nhân viên này?")) return;
+        if (!confirm("Are you sure you want to delete this employee?")) return;
         try {
             await deleteEmployee(id);
             setEmployees(prev => prev.filter(e => e.id !== id));
         } catch (err: unknown) {
-            alert(err instanceof Error ? err.message : "Lỗi khi xoá");
+            alert(err instanceof Error ? err.message : "Error deleting");
         }
     };
 
@@ -217,7 +217,7 @@ export default function AdminPage() {
             }
             setIsModalOpen(false);
         } catch (err: unknown) {
-            alert(err instanceof Error ? err.message : "Lỗi lưu thông tin");
+            alert(err instanceof Error ? err.message : "Error saving info");
         }
     };
 
@@ -250,7 +250,7 @@ export default function AdminPage() {
             )));
             seenSubmittedTicketIdsRef.current.delete(ticketId);
         } catch (err: unknown) {
-            alert(err instanceof Error ? err.message : "Lỗi cập nhật trạng thái phiếu");
+            alert(err instanceof Error ? err.message : "Error updating ticket status");
         } finally {
             setUpdatingTicketId(null);
         }
@@ -377,8 +377,8 @@ export default function AdminPage() {
                                 </div>
                                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[15px] font-medium text-amber-900">
                                     {pendingTicketCount > 0
-                                        ? `${pendingTicketCount} ticket đang chờ admin xử lý`
-                                        : "Không có ticket chờ xử lý"}
+                                        ? `${pendingTicketCount} ticket(s) waiting for review`
+                                        : "No pending tickets"}
                                 </div>
                             </div>
                         </div>
@@ -431,7 +431,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Mã NV", "Họ Tên", "Phòng Ban", "Vai Trò", "Quyền", "Lương", ""].map((h) => (
+                                                {["Emp Code", "Full Name", "Department", "Position", "Role", "Salary", ""].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -448,17 +448,17 @@ export default function AdminPage() {
                                                     </td>
                                                     <td className="px-6 py-4 text-[14.5px] text-on-surface-variant whitespace-nowrap">{emp.base_salary?.toLocaleString("vi-VN") || 0} ₫</td>
                                                     <td className="px-6 py-4 text-right whitespace-nowrap space-x-2 flex justify-end">
-                                                        <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Sửa">
+                                                        <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Edit">
                                                             <span className="material-symbols-outlined text-[18px]">edit</span>
                                                         </button>
-                                                        <button onClick={() => handleDelete(emp.id)} className="text-on-surface-variant hover:text-error transition-colors p-1" title="Xoá">
+                                                        <button onClick={() => handleDelete(emp.id)} className="text-on-surface-variant hover:text-error transition-colors p-1" title="Delete">
                                                             <span className="material-symbols-outlined text-[18px]">delete</span>
                                                         </button>
                                                     </td>
                                                 </tr>
                                             ))}
                                             {employees.length === 0 && (
-                                                <tr><td colSpan={7} className="p-8 text-center text-on-surface-variant text-sm">Chưa có nhân viên nào</td></tr>
+                                                <tr><td colSpan={7} className="p-8 text-center text-on-surface-variant text-sm">No employees found</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -474,7 +474,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Mã Phiếu", "Nhân Viên", "Loại", "Trạng Thái", "Ngày Tạo", "Thao Tác"].map((h) => (
+                                                {["Ticket ID", "Employee", "Type", "Status", "Created At", "Actions"].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -516,7 +516,7 @@ export default function AdminPage() {
                                                 </tr>
                                             ))}
                                             {tickets.length === 0 && (
-                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">Chưa có phiếu yêu cầu nào.</td></tr>
+                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No tickets found.</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -532,7 +532,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Tên Tài Liệu", "Nguồn", "Lưu Trữ", "Dung Lượng", "Cập Nhật", "Sẵn Sàng"].map((h) => (
+                                                {["Document Name", "Source", "Storage", "Size", "Last Updated", "Status"].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -565,7 +565,7 @@ export default function AdminPage() {
                                                 </tr>
                                             ))}
                                             {documents.length === 0 && (
-                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">Chưa có tài liệu nào trong knowledge base.</td></tr>
+                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No documents in the knowledge base.</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -581,7 +581,7 @@ export default function AdminPage() {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-container-highest/60 backdrop-blur-sm p-4">
                     <div className="bg-surface rounded-[24px] w-full max-w-lg shadow-sm border border-outline/30 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
                         <div className="px-6 py-4 border-b border-outline/30 flex justify-between items-center bg-surface-container-lowest">
-                            <h3 className="text-lg font-semibold text-on-surface">{editingEmpId ? "Sửa Nhân Viên" : "Thêm Nhân Viên"}</h3>
+                            <h3 className="text-lg font-semibold text-on-surface">{editingEmpId ? "Edit Employee" : "Add Employee"}</h3>
                             <button type="button" onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors">
                                 <span className="material-symbols-outlined text-[20px]">close</span>
                             </button>
@@ -589,27 +589,27 @@ export default function AdminPage() {
                         <form onSubmit={handleSaveEmp} className="flex flex-col overflow-y-auto p-6 gap-5 bg-surface-container-lowest">
                             <div className="grid grid-cols-2 gap-5">
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Mã Nhân Viên</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">Employee Code</span>
                                     <input required value={empForm.employee_code} onChange={e => setEmpForm(p => ({ ...p, employee_code: e.target.value }))} disabled={!!editingEmpId} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:opacity-50 disabled:bg-surface-container" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Họ và Tên</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">Full Name</span>
                                     <input required value={empForm.full_name} onChange={e => setEmpForm(p => ({ ...p, full_name: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Phòng Ban</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">Department</span>
                                     <input value={empForm.department} onChange={e => setEmpForm(p => ({ ...p, department: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Chức Danh</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">Position</span>
                                     <input value={empForm.position} onChange={e => setEmpForm(p => ({ ...p, position: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Mức Lương Base</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">Base Salary</span>
                                     <input type="number" required value={empForm.base_salary} onChange={e => setEmpForm(p => ({ ...p, base_salary: Number(e.target.value) }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Quyền Hệ Thống</span>
+                                    <span className="text-[13px] font-semibold text-on-surface">System Role</span>
                                     <select value={empForm.role} onChange={e => setEmpForm(p => ({ ...p, role: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
                                         <option value="employee">Employee</option>
                                         <option value="admin">Admin</option>
@@ -618,7 +618,7 @@ export default function AdminPage() {
                             </div>
                             <div className="pt-2">
                                 <button type="submit" className="w-full bg-primary hover:bg-primary/90 text-on-primary font-medium py-2.5 rounded-xl transition-all shadow-sm active:scale-[0.98]">
-                                    {editingEmpId ? "Cập Nhật" : "Tạo Mới Nhân Viên"}
+                                    {editingEmpId ? "Update" : "Create Employee"}
                                 </button>
                             </div>
                         </form>

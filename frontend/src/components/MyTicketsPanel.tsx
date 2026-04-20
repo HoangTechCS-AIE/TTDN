@@ -12,10 +12,10 @@ interface MyTicketsPanelProps {
 
 function getTicketTypeLabel(ticketType: string) {
     if (ticketType === "leave") {
-        return "Nghi phep";
+        return "Leave Request";
     }
     if (ticketType === "missing_checkin") {
-        return "Bo sung cham cong";
+        return "Attendance Correction";
     }
     return ticketType;
 }
@@ -67,7 +67,7 @@ export default function MyTicketsPanel({
                 <div className="flex h-16 items-center justify-between border-b border-outline/20 px-5">
                     <div>
                         <h2 className="text-base font-semibold text-on-surface">My Tickets</h2>
-                        <p className="text-xs text-on-surface-variant">Theo doi cac yeu cau cua ban</p>
+                        <p className="text-xs text-on-surface-variant">Track your requests</p>
                     </div>
                     <div className="flex items-center gap-2">
                         <button
@@ -88,11 +88,11 @@ export default function MyTicketsPanel({
                 <div className="h-[calc(100%-4rem)] overflow-y-auto px-4 py-4">
                     {loading ? (
                         <div className="rounded-2xl border border-outline/20 bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
-                            Dang tai danh sach phieu...
+                            Loading tickets...
                         </div>
                     ) : tickets.length === 0 ? (
                         <div className="rounded-2xl border border-outline/20 bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
-                            Ban chua co phieu yeu cau nao.
+                            You have no tickets yet.
                         </div>
                     ) : (
                         <div className="space-y-3">
