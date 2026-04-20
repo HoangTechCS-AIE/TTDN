@@ -354,6 +354,38 @@ def ingest_document(file_path: str, source_name: str) -> int:
     return len(chunks)
 
 
+def delete_document_file(filename: str) -> None:
+    """Delete an uploaded document from local storage/MinIO and resync vector index."""
+    upload_dir = Path(settings.LOCAL_UPLOAD_DIR)
+    local_path = upload_dir / filename
+
+    if not local_path.exists() or not local_path.is_file():
+        raise FileNotFoundError(f"Document {filename} not found.")
+
+    # Remove local file
+    try:
+        local_path.unlink()
+        logger.info("Deleted local file: %s", local_path)
+    except Exception as exc:
+        logger.error("Failed to delete local file %s: %s", local_path, exc)
+        raise
+
+    # Attempt to remove from MinIO
+    from app.storage.minio_client import delete_file as minio_delete
+    try:
+        minio_delete(filename)
+        logger.info("Deleted MinIO file: %s", filename)
+    except Exception as exc:
+        logger.warning("MinIO deletion unavailable for %s: %s", filename, exc)
+
+    # Force resync of the vector collection (this drops it and rebuilds from remaining files)
+    try:
+        ensure_policy_index_synced(force=True)
+    except Exception as exc:
+        logger.error("Failed to rebuild index after deleting %s: %s", filename, exc)
+        raise
+
+
 def ingest_all_from_directory(directory: str) -> dict:
     """Ingest all .docx files from a directory. Returns summary."""
     results = {}

@@ -4,6 +4,8 @@ from app.agent.intents import (
     is_employee_info_intent,
     is_leave_intent,
     is_missing_checkin_intent,
+    is_salary_intent,
+    is_ticket_chart_intent,
 )
 
 
@@ -37,3 +39,11 @@ def test_negative_reply_with_word_co_is_not_treated_as_confirmation():
 
 def test_confirmation_phrase_still_opens_form():
     assert is_confirmation_message("co, mo form di")
+
+
+def test_salary_query_is_detected_explicitly():
+    assert is_salary_intent("Luong cua toi thang nay la bao nhieu")
+
+
+def test_ticket_chart_request_is_detected():
+    assert is_ticket_chart_intent("Ve bieu do tron ticket cho admin")

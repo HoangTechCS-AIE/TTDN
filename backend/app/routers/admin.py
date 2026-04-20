@@ -24,7 +24,7 @@ from app.models.schemas import (
 )
 from app.auth.middleware import get_current_user, require_admin, create_access_token
 from app.services.hr_service import get_all_employees, get_employee_by_code
-from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries
+from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries, delete_document_file
 from app.storage.minio_client import upload_file as minio_upload
 
 router = APIRouter(tags=["admin"])
@@ -174,3 +174,19 @@ async def upload_document(
         "stored_filename": stored_name,
         "warnings": warnings,
     }
+
+
+@router.delete("/api/admin/documents/{filename}")
+async def delete_document(
+    filename: str,
+    current_user: EmployeeORM = Depends(require_admin),
+):
+    """Delete an uploaded document and its vector embeddings."""
+    try:
+        delete_document_file(filename)
+        return {"message": f"Đã xóa tài liệu '{filename}' thành công."}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.error("Error deleting document %s: %s", filename, exc)
+        raise HTTPException(status_code=500, detail="Không thể xóa tài liệu. Kiểm tra log hệ thống.")

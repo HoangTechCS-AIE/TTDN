@@ -60,7 +60,6 @@ async def get_employee_info_text(db: AsyncSession, employee_id: int) -> str:
         f"- Phòng ban: {emp.department or 'N/A'}",
         f"- Chức vụ: {emp.position or 'N/A'}",
         f"- Cấp bậc: {emp.level or 'N/A'}",
-        f"- Lương cơ bản: {emp.base_salary:,.0f} VND" if emp.base_salary else "- Lương: Chưa cập nhật",
     ]
 
     if leave:

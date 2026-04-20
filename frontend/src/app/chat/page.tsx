@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import {
     ChatResponse,
     ChatSession,
+    FormToolCall,
     TicketResponse,
     ToolCall,
     deleteAllChatSessions,
@@ -38,10 +39,11 @@ export default function ChatPage() {
     const [myTickets, setMyTickets] = useState<TicketResponse[]>([]);
     const [conversationId, setConversationId] = useState<string | undefined>(undefined);
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
     const [ticketsPanelOpen, setTicketsPanelOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [ticketsLoading, setTicketsLoading] = useState(true);
-    const [activeForm, setActiveForm] = useState<ToolCall | null>(null);
+    const [activeForm, setActiveForm] = useState<FormToolCall | null>(null);
     const [pendingAdminTickets, setPendingAdminTickets] = useState(0);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messageIdRef = useRef(0);
@@ -271,63 +273,77 @@ export default function ChatPage() {
     return (
         <div className="flex h-screen bg-surface overflow-hidden">
             {/* Sidebar */}
-            <aside className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-[#f9f9f9] border-r border-outline/20 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 flex flex-col ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
-                <div className="p-3 flex justify-between items-center h-14">
-                    <div className="flex items-center gap-2 px-2">
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center bg-white shadow-sm border border-outline/20">
+            <aside className={`fixed inset-y-0 left-0 z-50 bg-[#f9f9f9] border-r border-outline/20 transform transition-all duration-300 ease-in-out flex flex-col ${sidebarOpen ? "translate-x-0 w-[260px]" : "-translate-x-full w-[260px]"} ${desktopSidebarOpen ? "md:relative md:translate-x-0 md:w-[260px]" : "md:relative md:translate-x-0 md:w-[68px]"}`}>
+                <div className={`p-3 flex items-center h-14 ${desktopSidebarOpen ? 'justify-between' : 'justify-center'}`}>
+                    <div className={`flex items-center gap-2 ${desktopSidebarOpen ? 'px-2' : ''}`}>
+                        <div className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-white shadow-sm border border-outline/20">
                             <span className="material-symbols-outlined text-[18px] text-on-surface">workspaces</span>
                         </div>
-                        <span className="font-semibold text-[15px] text-on-surface tracking-tight">ChatHRMS</span>
+                        <span className={`font-semibold text-[15px] text-on-surface tracking-tight whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>ChatHRMS</span>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className={`flex items-center gap-1 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
                         <button onClick={() => setSidebarOpen(false)} className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/5 transition-colors">
                             <span className="material-symbols-outlined text-[20px] text-on-surface-variant">close</span>
                         </button>
-                        <button className="hidden md:flex w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/5 transition-colors" title="Close sidebar">
+                        <button onClick={() => setDesktopSidebarOpen(false)} className="hidden md:flex w-8 h-8 items-center justify-center rounded-lg hover:bg-black/5 transition-colors" title="Close sidebar">
                             <span className="material-symbols-outlined text-[20px] text-on-surface-variant">side_navigation</span>
                         </button>
                     </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-3 pb-4 flex flex-col gap-6 mt-2">
+                <div className={`flex-1 overflow-y-auto pb-4 flex flex-col gap-6 mt-2 ${desktopSidebarOpen ? 'px-3' : 'px-2'}`}>
                     {/* Primary actions */}
                     <div className="space-y-0.5">
                         <button
                             onClick={handleNewChat}
-                            className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-black/5 transition-colors group"
+                            className={`w-full flex items-center ${desktopSidebarOpen ? 'justify-between px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors group`}
+                            title={!desktopSidebarOpen ? "New chat" : undefined}
                         >
                             <div className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-[18px] text-on-surface">chat_add_on</span>
-                                <span className="text-[14px] font-medium text-on-surface">New chat</span>
+                                <span className="material-symbols-outlined text-[18px] text-on-surface shrink-0">chat_add_on</span>
+                                <span className={`text-[14px] font-medium text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>New chat</span>
                             </div>
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity">edit_square</span>
+                            <span className={`material-symbols-outlined text-[18px] text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>edit_square</span>
                         </button>
 
-                        <button className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-black/5 transition-colors">
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">search</span>
-                            <span className="text-[14px] text-on-surface">Search chats</span>
+                        <button
+                            className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors`}
+                            title={!desktopSidebarOpen ? "Search chats" : undefined}
+                        >
+                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">search</span>
+                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Search chats</span>
                         </button>
 
-                        <button onClick={() => setTicketsPanelOpen(true)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-black/5 transition-colors">
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">confirmation_number</span>
-                            <span className="text-[14px] text-on-surface">My Tickets</span>
+                        <button
+                            onClick={() => setTicketsPanelOpen(true)}
+                            className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors`}
+                            title={!desktopSidebarOpen ? "My Tickets" : undefined}
+                        >
+                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">confirmation_number</span>
+                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>My Tickets</span>
                         </button>
 
                         {isAdmin && (
-                            <button onClick={() => router.push("/admin")} className="w-full flex justify-between items-center gap-2 px-3 py-2 rounded-lg hover:bg-black/5 transition-colors">
-                                <div className="flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-[18px] text-primary">admin_panel_settings</span>
-                                    <span className="text-[14px] text-on-surface">Admin Dashboard</span>
+                            <button
+                                onClick={() => router.push("/admin")}
+                                className={`w-full flex items-center ${desktopSidebarOpen ? 'justify-between gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors relative`}
+                                title={!desktopSidebarOpen ? "Admin Dashboard" : undefined}
+                            >
+                                <div className={`flex items-center ${desktopSidebarOpen ? 'gap-2' : ''}`}>
+                                    <span className="material-symbols-outlined text-[18px] text-primary shrink-0">admin_panel_settings</span>
+                                    <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Admin Dashboard</span>
                                 </div>
                                 {pendingAdminTickets > 0 && (
-                                    <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white font-bold">{pendingAdminTickets}</span>
+                                    <span className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white font-bold shrink-0 ${!desktopSidebarOpen ? 'absolute top-1 right-1 h-[14px] min-w-[14px] text-[8px]' : ''}`}>
+                                        {pendingAdminTickets}
+                                    </span>
                                 )}
                             </button>
                         )}
                     </div>
 
                     {/* Recents list */}
-                    <div className="flex-1 flex flex-col">
+                    <div className={`flex-1 flex flex-col ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
                         <div className="px-3 py-2">
                             <span className="text-xs font-semibold text-on-surface-variant/70">Recents</span>
                         </div>
@@ -345,7 +361,7 @@ export default function ChatPage() {
                                     <div className={`absolute right-1 px-1 bg-gradient-to-l from-[#ececec] via-[#ececec] to-transparent flex items-center justify-end pl-6 ${conversationId === s.id ? 'opacity-100 flex pointer-events-auto' : 'opacity-0 group-hover:opacity-100 group-hover:flex pointer-events-auto'}`}>
                                         <button
                                             onClick={(e) => { e.stopPropagation(); void handleDeleteSession(s.id); }}
-                                            className="flex h-7 w-7 items-center justify-center rounded-md text-on-surface-variant hover:text-error hover:bg-white transition-colors shadow-sm opacity-0 group-hover:opacity-100"
+                                            className="flex h-7 w-7 items-center justify-center rounded-md text-on-surface-variant hover:text-error hover:bg-white transition-colors shadow-sm opacity-0 group-hover:opacity-100 shrink-0"
                                             title="Delete"
                                         >
                                             <span className="material-symbols-outlined text-[16px]">delete</span>
@@ -361,15 +377,16 @@ export default function ChatPage() {
                 </div>
 
                 {/* Bottom Profile Area */}
-                <div className="p-3 border-t border-outline/10">
+                <div className={`p-3 border-t border-outline/10 ${desktopSidebarOpen ? '' : 'px-2 flex justify-center'}`}>
                     <button
                         onClick={() => { logout(); router.push("/"); }}
-                        className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-black/5 transition-colors"
+                        className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-3 px-2' : 'justify-center'} py-2 rounded-xl hover:bg-black/5 transition-colors`}
+                        title={!desktopSidebarOpen ? "Sign out" : undefined}
                     >
-                        <div className="w-8 h-8 rounded-full bg-[#10a37f] flex items-center justify-center text-white font-semibold text-sm shadow-sm">
+                        <div className="w-8 h-8 shrink-0 rounded-full bg-[#10a37f] flex items-center justify-center text-white font-semibold text-sm shadow-sm">
                             {user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
                         </div>
-                        <div className="flex flex-col items-start flex-1 min-w-0">
+                        <div className={`flex flex-col items-start flex-1 min-w-0 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
                             <span className="text-[14px] font-medium text-on-surface truncate w-full text-left">{user.full_name}</span>
                             <span className="text-[12px] text-on-surface-variant truncate w-full text-left">Sign out</span>
                         </div>
@@ -391,6 +408,11 @@ export default function ChatPage() {
                             <button onClick={() => setSidebarOpen(true)} className="md:hidden w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface transition-colors">
                                 <span className="material-symbols-outlined text-[20px]">menu</span>
                             </button>
+                            {!desktopSidebarOpen && (
+                                <button onClick={() => setDesktopSidebarOpen(true)} className="hidden md:flex w-10 h-10 rounded-lg hover:bg-surface-container items-center justify-center text-on-surface transition-colors" title="Open sidebar">
+                                    <span className="material-symbols-outlined text-[20px]">side_navigation</span>
+                                </button>
+                            )}
                             <h1 className="hidden md:flex text-[15px] font-semibold tracking-tight text-on-surface items-center gap-1.5 opacity-70">
                                 ChatHRMS <span className="material-symbols-outlined text-[16px]">expand_more</span>
                             </h1>
@@ -443,6 +465,7 @@ export default function ChatPage() {
                                 key={msg.id || index}
                                 role={msg.role}
                                 content={msg.content}
+                                toolCall={msg.toolCall}
                                 isLastMessage={index === messages.length - 1}
                                 onConfirm={(accept) => handleSend(accept ? "Có" : "Không")}
                             />

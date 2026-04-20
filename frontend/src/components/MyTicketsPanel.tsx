@@ -1,6 +1,7 @@
 "use client";
 
 import { TicketResponse } from "@/lib/api";
+import { getTicketReason, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
 
 interface MyTicketsPanelProps {
     open: boolean;
@@ -8,16 +9,6 @@ interface MyTicketsPanelProps {
     tickets: TicketResponse[];
     onClose: () => void;
     onRefresh: () => void;
-}
-
-function getTicketTypeLabel(ticketType: string) {
-    if (ticketType === "leave") {
-        return "Leave Request";
-    }
-    if (ticketType === "missing_checkin") {
-        return "Attendance Correction";
-    }
-    return ticketType;
 }
 
 function getStatusClasses(status: string) {
@@ -28,20 +19,6 @@ function getStatusClasses(status: string) {
         return "bg-rose-100 text-rose-700";
     }
     return "bg-amber-100 text-amber-800";
-}
-
-function getPayloadSummary(ticket: TicketResponse) {
-    if (ticket.ticket_type === "leave") {
-        const start = ticket.payload.date_from || "-";
-        const end = ticket.payload.date_to || "-";
-        return `${start} -> ${end}`;
-    }
-    if (ticket.ticket_type === "missing_checkin") {
-        const date = ticket.payload.date || "-";
-        const type = ticket.payload.check_type || "-";
-        return `${date} • ${type}`;
-    }
-    return "";
 }
 
 export default function MyTicketsPanel({
@@ -104,7 +81,7 @@ export default function MyTicketsPanel({
                                     <div className="mb-3 flex items-start justify-between gap-3">
                                         <div>
                                             <p className="text-sm font-semibold text-on-surface">
-                                                #{ticket.id} • {getTicketTypeLabel(ticket.ticket_type)}
+                                                #{ticket.id} • {getTicketTypeLabel(ticket)}
                                             </p>
                                             <p className="mt-1 text-xs text-on-surface-variant">
                                                 {new Date(ticket.created_at).toLocaleString("vi-VN")}
@@ -118,12 +95,12 @@ export default function MyTicketsPanel({
                                     </div>
 
                                     <p className="text-sm text-on-surface-variant">
-                                        {getPayloadSummary(ticket)}
+                                        {getTicketSummary(ticket)}
                                     </p>
 
                                     {ticket.payload.reason && (
                                         <p className="mt-2 text-sm text-on-surface">
-                                            {ticket.payload.reason}
+                                            {getTicketReason(ticket)}
                                         </p>
                                     )}
                                 </div>

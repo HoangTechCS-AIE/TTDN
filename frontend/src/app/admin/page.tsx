@@ -3,17 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, Employee, TicketResponse, EmployeeCreateRequest, TicketStatus, DocumentLibraryItem } from "@/lib/api";
-
-function getTicketTypeLabel(ticketType: string) {
-    if (ticketType === "leave") {
-        return "Leave Request";
-    }
-    if (ticketType === "missing_checkin") {
-        return "Attendance Correction";
-    }
-    return ticketType;
-}
+import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, deleteDocument, Employee, TicketResponse, EmployeeCreateRequest, TicketStatus, DocumentLibraryItem } from "@/lib/api";
+import { getTicketReason, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
 
 function getEmployeeLabel(employeeId: number, employees: Employee[]) {
     const employee = employees.find((item) => item.id === employeeId);
@@ -21,6 +12,37 @@ function getEmployeeLabel(employeeId: number, employees: Employee[]) {
         return `Emp ${employeeId}`;
     }
     return `${employee.employee_code} • ${employee.full_name}`;
+}
+
+function formatTicketCreatedAt(createdAt?: string | null) {
+    if (!createdAt) {
+        return "-";
+    }
+
+    const parsedDate = new Date(createdAt);
+    if (Number.isNaN(parsedDate.getTime())) {
+        return createdAt;
+    }
+
+    return parsedDate.toLocaleString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
+}
+
+function createEmptyEmployeeForm(): EmployeeCreateRequest {
+    return {
+        employee_code: "",
+        full_name: "",
+        department: "",
+        position: "",
+        level: "",
+        role: "employee",
+    };
 }
 
 export default function AdminPage() {
@@ -44,9 +66,7 @@ export default function AdminPage() {
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingEmpId, setEditingEmpId] = useState<number | null>(null);
-    const [empForm, setEmpForm] = useState<EmployeeCreateRequest>({
-        employee_code: "", full_name: "", department: "", position: "", level: "", base_salary: 0, role: "employee"
-    });
+    const [empForm, setEmpForm] = useState<EmployeeCreateRequest>(createEmptyEmployeeForm());
 
     useEffect(() => {
         if (!user) { router.push("/"); return; }
@@ -103,7 +123,7 @@ export default function AdminPage() {
                 if (didPrimeTicketSnapshotRef.current && newTickets.length > 0) {
                     const latestTicket = newTickets[0];
                     const employeeLabel = getEmployeeLabel(latestTicket.employee_id, employees);
-                    const typeLabel = getTicketTypeLabel(latestTicket.ticket_type);
+                    const typeLabel = getTicketTypeLabel(latestTicket);
                     setTicketNotice(
                         newTickets.length === 1
                             ? `New ticket from ${employeeLabel}: ${typeLabel}.`
@@ -177,7 +197,7 @@ export default function AdminPage() {
 
     const openAddModal = () => {
         setEditingEmpId(null);
-        setEmpForm({ employee_code: "", full_name: "", department: "", position: "", level: "", base_salary: 0, role: "employee" });
+        setEmpForm(createEmptyEmployeeForm());
         setIsModalOpen(true);
     };
 
@@ -189,7 +209,6 @@ export default function AdminPage() {
             department: emp.department || "",
             position: emp.position || "",
             level: emp.level || "",
-            base_salary: emp.base_salary || 0,
             role: emp.role,
         });
         setIsModalOpen(true);
@@ -202,6 +221,16 @@ export default function AdminPage() {
             setEmployees(prev => prev.filter(e => e.id !== id));
         } catch (err: unknown) {
             alert(err instanceof Error ? err.message : "Error deleting");
+        }
+    };
+
+    const handleDeleteDocument = async (filename: string) => {
+        if (!confirm(`Are you sure you want to delete the document '${filename}' and its AI knowledge base embeddings?`)) return;
+        try {
+            await deleteDocument(filename);
+            setDocuments(prev => prev.filter(d => d.name !== filename));
+        } catch (err: unknown) {
+            alert(err instanceof Error ? err.message : "Error deleting document");
         }
     };
 
@@ -431,7 +460,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Emp Code", "Full Name", "Department", "Position", "Role", "Salary", ""].map((h) => (
+                                                {["Emp Code", "Full Name", "Department", "Position", "Role", ""].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -446,7 +475,6 @@ export default function AdminPage() {
                                                     <td className="px-6 py-4">
                                                         <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${emp.role === "admin" ? "bg-primary/10 text-primary" : "bg-surface-container text-on-surface-variant"}`}>{emp.role}</span>
                                                     </td>
-                                                    <td className="px-6 py-4 text-[14.5px] text-on-surface-variant whitespace-nowrap">{emp.base_salary?.toLocaleString("vi-VN") || 0} ₫</td>
                                                     <td className="px-6 py-4 text-right whitespace-nowrap space-x-2 flex justify-end">
                                                         <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Edit">
                                                             <span className="material-symbols-outlined text-[18px]">edit</span>
@@ -458,7 +486,7 @@ export default function AdminPage() {
                                                 </tr>
                                             ))}
                                             {employees.length === 0 && (
-                                                <tr><td colSpan={7} className="p-8 text-center text-on-surface-variant text-sm">No employees found</td></tr>
+                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No employees found</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -474,7 +502,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Ticket ID", "Employee", "Type", "Status", "Created At", "Actions"].map((h) => (
+                                                {["Ticket ID", "Employee", "Type", "Details", "Reason", "Status", "Created At", "Actions"].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -484,13 +512,15 @@ export default function AdminPage() {
                                                 <tr key={tk.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
                                                     <td className="px-6 py-4 font-mono text-[13.5px] text-on-surface-variant">#{tk.id}</td>
                                                     <td className="px-6 py-4 text-on-surface text-[15px]">{getEmployeeLabel(tk.employee_id, employees)}</td>
-                                                    <td className="px-6 py-4 font-medium text-on-surface text-[15px]">{getTicketTypeLabel(tk.ticket_type)}</td>
+                                                    <td className="px-6 py-4 font-medium text-on-surface text-[15px] whitespace-nowrap">{getTicketTypeLabel(tk)}</td>
+                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{getTicketSummary(tk)}</td>
+                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] min-w-[220px]">{getTicketReason(tk)}</td>
                                                     <td className="px-6 py-4">
                                                         <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${tk.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : tk.status === 'rejected' ? 'bg-error text-on-error' : 'bg-surface-container text-on-surface-variant'}`}>
                                                             {tk.status}
                                                         </span>
                                                     </td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{new Date(tk.created_at).toLocaleDateString("vi-VN")}</td>
+                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatTicketCreatedAt(tk.created_at)}</td>
                                                     <td className="px-6 py-4">
                                                         {tk.status === "submitted" ? (
                                                             <div className="flex items-center gap-2">
@@ -516,7 +546,7 @@ export default function AdminPage() {
                                                 </tr>
                                             ))}
                                             {tickets.length === 0 && (
-                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No tickets found.</td></tr>
+                                                <tr><td colSpan={8} className="p-8 text-center text-on-surface-variant text-sm">No tickets found.</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -532,7 +562,7 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Document Name", "Source", "Storage", "Size", "Last Updated", "Status"].map((h) => (
+                                                {["Document Name", "Source", "Storage", "Size", "Last Updated", "Status", "Actions"].map((h) => (
                                                     <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
                                                 ))}
                                             </tr>
@@ -562,10 +592,21 @@ export default function AdminPage() {
                                                             {doc.searchable ? "Ready" : "Pending"}
                                                         </span>
                                                     </td>
+                                                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                                                        {doc.source === "uploaded" && (
+                                                            <button
+                                                                onClick={() => handleDeleteDocument(doc.name)}
+                                                                className="text-on-surface-variant hover:text-error transition-colors p-1 flex items-center justify-center rounded-lg hover:bg-error/10"
+                                                                title="Delete Document"
+                                                            >
+                                                                <span className="material-symbols-outlined text-[18px]">delete</span>
+                                                            </button>
+                                                        )}
+                                                    </td>
                                                 </tr>
                                             ))}
                                             {documents.length === 0 && (
-                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No documents in the knowledge base.</td></tr>
+                                                <tr><td colSpan={7} className="p-8 text-center text-on-surface-variant text-sm">No documents in the knowledge base.</td></tr>
                                             )}
                                         </tbody>
                                     </table>
@@ -603,10 +644,6 @@ export default function AdminPage() {
                                 <label className="flex flex-col gap-1.5">
                                     <span className="text-[13px] font-semibold text-on-surface">Position</span>
                                     <input value={empForm.position} onChange={e => setEmpForm(p => ({ ...p, position: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
-                                </label>
-                                <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Base Salary</span>
-                                    <input type="number" required value={empForm.base_salary} onChange={e => setEmpForm(p => ({ ...p, base_salary: Number(e.target.value) }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
                                     <span className="text-[13px] font-semibold text-on-surface">System Role</span>

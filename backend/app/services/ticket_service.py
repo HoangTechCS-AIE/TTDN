@@ -1,6 +1,6 @@
 """Ticket service: create and query tickets."""
 
-from typing import List, Optional
+from typing import Any, List, Optional, Sequence
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,31 @@ from app.models.schemas import (
     TicketORM,
     TicketTypeEnum,
 )
+
+TICKET_CATEGORY_ORDER = (
+    "leave_paid",
+    "leave_unpaid",
+    "missing_check_in",
+    "missing_check_out",
+)
+TICKET_CATEGORY_METADATA = {
+    "leave_paid": {
+        "label": "Nghi phep co luong",
+        "color": "#1d4ed8",
+    },
+    "leave_unpaid": {
+        "label": "Nghi phep khong luong",
+        "color": "#0f766e",
+    },
+    "missing_check_in": {
+        "label": "Miss check-in",
+        "color": "#f59e0b",
+    },
+    "missing_check_out": {
+        "label": "Miss check-out",
+        "color": "#e11d48",
+    },
+}
 
 
 def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
@@ -30,6 +55,54 @@ def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
             path = ".".join(str(part) for part in error["loc"])
             details.append(f"{path}: {error['msg']}")
         raise ValueError("Dữ liệu phiếu không hợp lệ. " + "; ".join(details)) from exc
+
+
+def normalize_leave_type(value: Optional[str]) -> str:
+    """Collapse leave subtype into the supported paid/unpaid categories."""
+    return "unpaid" if value == "unpaid" else "paid"
+
+
+def normalize_check_type(value: Optional[str]) -> str:
+    """Collapse attendance subtype into the supported check-in/check-out categories."""
+    return "check_out" if value == "check_out" else "check_in"
+
+
+def get_ticket_category_key(ticket_type: str, payload: Optional[dict]) -> str:
+    """Return the normalized ticket category key for analytics/UI summaries."""
+    safe_payload = payload or {}
+
+    if ticket_type == TicketTypeEnum.leave.value:
+        leave_type = normalize_leave_type(safe_payload.get("leave_type"))
+        return "leave_unpaid" if leave_type == "unpaid" else "leave_paid"
+
+    if ticket_type == TicketTypeEnum.missing_checkin.value:
+        check_type = normalize_check_type(safe_payload.get("check_type"))
+        return "missing_check_out" if check_type == "check_out" else "missing_check_in"
+
+    return ticket_type
+
+
+def build_ticket_type_chart_data(tickets: Sequence[Any]) -> list[dict[str, Any]]:
+    """Build stable chart series for the four supported ticket categories."""
+    counts = {key: 0 for key in TICKET_CATEGORY_ORDER}
+
+    for ticket in tickets:
+        key = get_ticket_category_key(
+            getattr(ticket, "ticket_type", ""),
+            getattr(ticket, "payload", None),
+        )
+        if key in counts:
+            counts[key] += 1
+
+    return [
+        {
+            "key": key,
+            "label": TICKET_CATEGORY_METADATA[key]["label"],
+            "value": counts[key],
+            "color": TICKET_CATEGORY_METADATA[key]["color"],
+        }
+        for key in TICKET_CATEGORY_ORDER
+    ]
 
 
 async def create_ticket(

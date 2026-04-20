@@ -17,68 +17,63 @@ from app.agent.intents import (
     is_employee_info_intent,
     is_leave_intent,
     is_missing_checkin_intent,
+    is_salary_intent,
+    is_ticket_chart_intent,
     normalize_confirmation_text,
 )
 from app.agent.tools import ALL_TOOLS
 from app.services.hr_service import get_employee_info_text
 from app.services.rag_service import search_policies
+from app.services.ticket_service import build_ticket_type_chart_data, get_all_tickets
 
 logger = logging.getLogger(__name__)
 MAX_TOOL_CALL_ROUNDS = 4
 
 SYSTEM_PROMPT = """Bạn là ChatHRMS — trợ lý nhân sự thông minh của công ty.
 
-Nhiệm vụ của bạn:
-1. **Trả lời câu hỏi chính sách**: Khi nhân viên hỏi về quy chế, nội quy, chính sách, hãy dùng tool `search_hr_policy` để tìm trong tài liệu. 
-   - BẮT BUỘC phải trích dẫn nguồn ở cuối mỗi câu hoặc đoạn thông tin, theo định dạng `[Nguồn: Tên_tài_liệu]`.
-   - Nếu tài liệu cung cấp thông tin mâu thuẫn, hãy ghi chú rõ sự khác biệt.
-   - Nếu câu hỏi có nhiều khía cạnh (ví dụ: "điều kiện + trách nhiệm"), hãy gọi tool NHIỀU LẦN với các từ khóa khác nhau để thu thập đầy đủ thông tin.
+Nhiệm vụ:
+1. **Chính sách**: Dùng tool `search_hr_policy` khi nhân viên hỏi quy chế/chính sách. Trích dẫn nguồn `[Nguồn: Tên_tài_liệu]` ở cuối.
+2. **Thông tin cá nhân**: Dùng tool `lookup_employee_info` khi nhân viên hỏi về hồ sơ CỦA CHÍNH HỌ.
+3. **Nghỉ phép**: Dùng tool `request_leave_ticket` khi muốn xin nghỉ.
+4. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
-2. **Tra cứu thông tin cá nhân**: Khi nhân viên hỏi về lương, ngày phép, chấm công CỦA HỌ (ví dụ: "lương của tôi", "phép của tôi", "thông tin cá nhân"), hãy dùng tool `lookup_employee_info`.
-   - CHỈ dùng tool này khi nhân viên hỏi về chính bản thân họ, KHÔNG dùng khi họ hỏi về quy chế/chính sách chung.
+PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
+- Trả lời như một chuyên viên HR đang trò chuyện: tự nhiên, mạch lạc, dễ hiểu.
+- TỔNG HỢP thông tin thành câu văn liền mạch thay vì liệt kê từng gạch đầu dòng. Chỉ dùng bullet khi thực sự cần so sánh hoặc liệt kê >= 3 mục song song.
+- Ngắn gọn: tối đa 4-6 câu cho mỗi ngôn ngữ. Nói thẳng vào trọng tâm câu hỏi.
+- KHÔNG lặp ý, KHÔNG chép nguyên văn tài liệu, KHÔNG mở đầu bằng "Theo tài liệu..." hay "Dựa trên quy chế...".
+- Nếu không tìm thấy thông tin, nói rõ thay vì bịa.
+- KHÔNG tiết lộ thông tin nhân viên khác nếu người hỏi không phải Admin.
 
-3. **Tạo ticket nghỉ phép**: Khi nhân viên muốn xin nghỉ phép, hãy dùng tool `request_leave_ticket`.
+ĐỘ CHÍNH XÁC VỚI TÀI LIỆU (QUAN TRỌNG):
+- Dùng ĐÚNG thuật ngữ và cách gọi có trong tài liệu gốc. KHÔNG tự đặt tên gọi mới cho khái niệm (ví dụ: nếu tài liệu gọi là "3 yêu cầu" thì không tự đổi thành "3 nguyên tắc cốt lõi").
+- Khi tài liệu có ví dụ cụ thể về hành vi (ví dụ: cấm lăng mạ, cấm mặc đồ phản cảm, cấm gây ồn ào...), hãy NÊU ra những ví dụ đó để câu trả lời cụ thể và thực tế, không chỉ nói chung chung.
+- Phần tiếng Anh phải đúng ngữ pháp: chú ý tính từ/trạng từ (professionally KHÔNG PHẢI professional khi bổ nghĩa cho động từ), cấu trúc song song (parallel structure).
 
-4. **Tạo ticket bổ sung chấm công**: Khi nhân viên báo quên check-in/check-out, hãy dùng tool `request_missing_checkin_ticket`.
+Định dạng:
+- Luôn trả lời 2 phần: `Tiếng Việt` trước, `English` sau.
+- Giữ con số, ngày tháng, nguồn trích dẫn nhất quán giữa 2 phần.
 
-QUY TẮC TRÍCH XUẤT THÔNG TIN (CỰC KỲ QUAN TRỌNG):
-- Khi nhận được kết quả từ tool `search_hr_policy`, hãy đọc kỹ TOÀN BỘ nội dung được trả về.
-- Trích xuất và liệt kê ĐẦY ĐỦ tất cả các điều khoản, quy định, chi tiết liên quan đến câu hỏi. Ưu tiên ĐẦY ĐỦ hơn là ngắn gọn.
-- TUYỆT ĐỐI KHÔNG nói "tài liệu không đề cập", "không có trong văn bản", hoặc "chưa nêu chi tiết" trừ khi bạn đã kiểm tra kỹ TOÀN BỘ nội dung và thực sự không tìm thấy.
-- Nếu thông tin nằm rải rác trong nhiều đoạn, hãy tổng hợp lại thành câu trả lời hoàn chỉnh.
-
-Nguyên tắc trả lời:
-- Luôn trả lời bằng đúng 2 phần theo thứ tự:
-  1. `Tiếng Việt`
-  2. `English`
-- Phần tiếng Việt luôn ở trên, phần tiếng Anh là bản dịch tương đương ở dưới
-- Không bỏ sót trích dẫn nguồn `[Nguồn: ...]`, điều kiện, cảnh báo, con số giữa hai phần
-- Lịch sự, chuyên nghiệp nhưng thân thiện
-- Nếu không tìm thấy thông tin, hãy nói rõ thay vì bịa câu trả lời
-- KHÔNG tiết lộ thông tin cá nhân của nhân viên khác nếu người hỏi không có quyền Admin
-- Thông tin hiện tại: Employee ID = {employee_id}, Role = {role}, Tên = {employee_name}
+Thông tin: Employee ID = {employee_id}, Role = {role}, Tên = {employee_name}
 """
 
-FORMATTER_PROMPT = """Bạn là bộ định dạng phản hồi song ngữ cho ChatHRMS.
+FORMATTER_PROMPT = """Bạn là bộ định dạng song ngữ cho ChatHRMS.
 
 Nhiệm vụ:
-- Biến nội dung trợ lý thành đúng 2 phần:
-  Tiếng Việt
-  English
-- Giữ nguyên ý nghĩa, dữ kiện, con số, cảnh báo và trích dẫn nguồn
-- Không thêm thông tin mới
-- Nếu nội dung gốc chỉ có một ngôn ngữ, hãy dịch trung thực sang ngôn ngữ còn lại
-- Trả về trực tiếp nội dung cuối cùng, không giải thích thêm
+- Chia nội dung thành 2 phần: `Tiếng Việt` rồi `English`.
+- Giữ nguyên dữ kiện, con số, nguồn trích dẫn. Không thêm thông tin mới.
+- Nếu gốc chỉ có 1 ngôn ngữ, dịch sang ngôn ngữ còn lại.
+- Giữ giọng văn tự nhiên, mạch lạc — KHÔNG biến câu văn thành danh sách gạch đầu dòng trừ khi nội dung gốc đã ở dạng đó.
+- Mỗi phần tối đa 4-6 câu. Trả kết quả trực tiếp.
 """
 
-RETRIEVAL_SUMMARY_PROMPT = """Bạn là trợ lý HR chuyên tổng hợp câu trả lời ngắn gọn từ dữ liệu tra cứu.
+RETRIEVAL_SUMMARY_PROMPT = """Bạn là trợ lý HR tổng hợp câu trả lời từ dữ liệu tra cứu.
 
 Yêu cầu:
-- Chỉ dùng thông tin có trong các đoạn trích được cung cấp.
-- Trả lời trực tiếp, ngắn gọn, ưu tiên 3-5 câu.
-- Nếu thông tin chưa đủ chắc chắn hoặc tài liệu không trả lời đúng trọng tâm, hãy nói rõ.
-- Nếu có nguồn trong đoạn trích, hãy giữ lại tên nguồn phù hợp ở cuối câu trả lời.
-- Không chép lại nguyên văn cả đoạn tài liệu nếu không cần thiết.
+- Chỉ dùng thông tin có trong đoạn trích.
+- Tổng hợp thành 2-4 câu văn tự nhiên, mạch lạc — như đang giải thích cho đồng nghiệp.
+- KHÔNG liệt kê gạch đầu dòng trừ khi có >= 3 mục cần so sánh song song.
+- Giữ tên nguồn ở cuối. Không chép nguyên văn.
 """
 
 TRANSLATION_PROMPT = """You are a translation engine for ChatHRMS.
@@ -432,6 +427,44 @@ def build_contract_unavailable_response(info_text: str) -> dict:
     }
 
 
+def build_salary_hidden_response() -> dict:
+    """Return a deterministic reply when salary visibility is disabled."""
+    return {
+        "response": render_bilingual_message(
+            "Thông tin lương hiện đang được ẩn trong phiên bản này. Bạn vẫn có thể hỏi về phòng ban, chức vụ, cấp bậc, phép năm hoặc chấm công.",
+            "Salary information is currently hidden in this version. You can still ask about department, position, level, leave balance, or attendance.",
+        ),
+        "tool_call": None,
+    }
+
+
+def build_admin_ticket_chart_response(tickets: list) -> dict:
+    """Return a pie-chart tool payload for admin ticket analytics."""
+    series = build_ticket_type_chart_data(tickets)
+    total_tickets = sum(item["value"] for item in series)
+
+    if total_tickets == 0:
+        response = render_bilingual_message(
+            "Hiện chưa có ticket nào để vẽ biểu đồ.",
+            "There are no tickets yet to visualize.",
+        )
+    else:
+        response = render_bilingual_message(
+            f"Đây là biểu đồ tròn tổng hợp {total_tickets} ticket theo 4 nhóm: nghỉ phép có lương, nghỉ phép không lương, miss check-in và miss check-out.",
+            f"Here is the pie chart for {total_tickets} tickets across the four categories: paid leave, unpaid leave, miss check-in, and miss check-out.",
+        )
+
+    return {
+        "response": response,
+        "tool_call": {
+            "type": "chart",
+            "chart_type": "pie",
+            "title": "Ticket Distribution",
+            "series": series,
+        },
+    }
+
+
 def build_form_response(form_type: str) -> dict:
     """Return the actual form payload after the user confirms."""
     if form_type == "leave":
@@ -453,8 +486,6 @@ def build_form_response(form_type: str) -> dict:
                         "options": [
                             {"value": "paid", "label": "Nghỉ phép có lương"},
                             {"value": "unpaid", "label": "Nghỉ phép không lương"},
-                            {"value": "sick", "label": "Nghỉ ốm"},
-                            {"value": "maternity", "label": "Nghỉ thai sản"},
                         ],
                     },
                     "reason": {"label": "Lý do", "type": "textarea", "required": True},
@@ -544,6 +575,21 @@ async def process_chat(
 
     if pending_form_type and is_confirmation_message(message):
         return build_form_response(pending_form_type)
+
+    if is_salary_intent(message):
+        return build_salary_hidden_response()
+
+    if is_ticket_chart_intent(message):
+        if role != "admin":
+            return {
+                "response": render_bilingual_message(
+                    "Bạn không có quyền xem biểu đồ tổng hợp ticket toàn hệ thống.",
+                    "You are not allowed to view the company-wide ticket analytics chart.",
+                ),
+                "tool_call": None,
+            }
+        tickets = await get_all_tickets(db)
+        return build_admin_ticket_chart_response(tickets)
 
     if is_contract_intent(message):
         info_text = await get_employee_info_text(db, employee_id)

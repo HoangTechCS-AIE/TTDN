@@ -41,11 +41,11 @@ def search_hr_policy(query: str) -> str:
 def lookup_employee_info(employee_id: int) -> str:
     """Tra cứu thông tin cá nhân của nhân viên từ hệ thống HR.
 
-    Thông tin bao gồm: họ tên, phòng ban, chức vụ, cấp bậc, lương,
+    Thông tin bao gồm: họ tên, phòng ban, chức vụ, cấp bậc,
     số ngày phép còn lại, lịch sử chấm công gần đây.
 
     Sử dụng tool này khi nhân viên hỏi về:
-    - Thông tin cá nhân (lương, cấp bậc, phòng ban)
+    - Thông tin cá nhân (cấp bậc, phòng ban)
     - Số ngày nghỉ phép còn lại
     - Giờ check-in / check-out gần đây
 

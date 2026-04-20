@@ -51,11 +51,26 @@ MISSING_CHECKIN_PHRASES = {
 }
 EMPLOYEE_INFO_TOKENS = {
     "thong tin ca nhan", "thong tin cua toi", "thong tin nhan vien",
-    "ho so cua", "ho so nhan vien", "muc luong", "bang luong",
-    "luong cua toi", "luong thang nay", "phieu luong", "tra luong",
-    "ngay phep cua toi", "phep con lai", "phep du",
-    "cham cong cua", "check in cua", "check out cua",
+    "ho so cua", "ho so nhan vien",
+    "ngay phep cua toi", "phep con lai", "phep du", "nghi phep",
+    "cham cong cua", "lich su cham cong", "check in cua", "check out cua",
+    "lich su check in", "lich su check out", "check in hom qua", "check out hom qua",
     "leave balance", "personal info", "my profile",
+}
+SALARY_INTENT_TOKENS = {
+    "luong", "muc luong", "bang luong", "luong cua toi",
+    "luong thang nay", "phieu luong", "tra luong", "salary", "payroll",
+}
+TICKET_CHART_PHRASES = {
+    "bieu do ticket", "bieu do tron ticket", "chart ticket", "pie chart ticket",
+    "thong ke ticket", "phan bo ticket", "ticket distribution",
+}
+TICKET_CHART_VISUAL_TOKENS = {
+    "bieu do", "chart", "pie", "tron", "thong ke", "phan bo",
+}
+TICKET_CHART_CONTEXT_TOKENS = {
+    "ticket", "tickets", "nghi phep", "check in", "check out",
+    "checkin", "checkout", "cham cong",
 }
 
 
@@ -128,7 +143,7 @@ def is_leave_intent(text: str) -> bool:
 
 def is_employee_info_intent(text: str) -> bool:
     """Detect common self-service queries about employee information."""
-    if is_leave_intent(text):
+    if is_leave_intent(text) or is_salary_intent(text):
         return False
 
     normalized = normalize_confirmation_text(text)
@@ -145,3 +160,20 @@ def is_missing_checkin_intent(text: str) -> bool:
     has_context = any(token in normalized for token in MISSING_CHECKIN_CONTEXT_TOKENS)
     has_problem = any(token in normalized for token in MISSING_CHECKIN_PROBLEM_TOKENS)
     return has_context and has_problem
+
+
+def is_salary_intent(text: str) -> bool:
+    """Detect questions that explicitly ask for salary details."""
+    normalized = normalize_confirmation_text(text)
+    return contains_any_phrase(normalized, SALARY_INTENT_TOKENS)
+
+
+def is_ticket_chart_intent(text: str) -> bool:
+    """Detect requests to visualize ticket distribution as a chart."""
+    normalized = normalize_confirmation_text(text)
+    if contains_any_phrase(normalized, TICKET_CHART_PHRASES):
+        return True
+
+    has_visual = any(token in normalized for token in TICKET_CHART_VISUAL_TOKENS)
+    has_ticket_context = any(token in normalized for token in TICKET_CHART_CONTEXT_TOKENS)
+    return has_visual and has_ticket_context

@@ -1,12 +1,15 @@
 "use client";
 
 import React from "react";
+import { ToolCall } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import InlinePieChart from "@/components/InlinePieChart";
 
 interface ChatMessageProps {
     role: "user" | "assistant";
     content: string;
+    toolCall?: ToolCall | null;
     isLastMessage?: boolean;
     onConfirm?: (accept: boolean) => void;
 }
@@ -63,7 +66,7 @@ function MessageBody({ content }: { content: string }) {
     );
 }
 
-export default function ChatMessage({ role, content, isLastMessage, onConfirm }: ChatMessageProps) {
+export default function ChatMessage({ role, content, toolCall, isLastMessage, onConfirm }: ChatMessageProps) {
     const isUser = role === "user";
     const { sanitized, pendingFormType } = parsePendingForm(content);
     const bilingualContent = !isUser ? parseBilingualContent(sanitized) : null;
@@ -107,6 +110,10 @@ export default function ChatMessage({ role, content, isLastMessage, onConfirm }:
                     <div className="rounded-2xl bg-surface/80 p-4">
                         <MessageBody content={sanitized} />
                     </div>
+                )}
+
+                {!isUser && toolCall?.type === "chart" && (
+                    <InlinePieChart toolCall={toolCall} />
                 )}
 
                 {isLastMessage && pendingFormType && onConfirm && (

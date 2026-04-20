@@ -72,8 +72,8 @@ export interface ChatResponse {
   conversation_id?: string;
 }
 
-export interface ToolCall {
-  type: string;
+export interface FormToolCall {
+  type: "form";
   form_type: string;
   fields: Record<string, FormField>;
 }
@@ -84,6 +84,22 @@ export interface FormField {
   required: boolean;
   options?: { value: string; label: string }[];
 }
+
+export interface ChartSeriesItem {
+  key: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface ChartToolCall {
+  type: "chart";
+  chart_type: "pie";
+  title: string;
+  series: ChartSeriesItem[];
+}
+
+export type ToolCall = FormToolCall | ChartToolCall;
 
 export async function sendMessage(message: string, conversation_id?: string, file?: File): Promise<ChatResponse> {
   const token = getToken();
@@ -211,6 +227,12 @@ export interface DocumentLibraryItem {
 
 export async function getDocuments(): Promise<DocumentLibraryItem[]> {
   return request<DocumentLibraryItem[]>("/api/admin/documents");
+}
+
+export async function deleteDocument(filename: string): Promise<{ message: string }> {
+  return request<{ message: string }>(`/api/admin/documents/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
 }
 
 export interface EmployeeCreateRequest {

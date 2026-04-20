@@ -54,3 +54,10 @@ def list_files() -> list:
     ensure_bucket_exists(client)
     objects = client.list_objects(settings.MINIO_BUCKET)
     return [obj.object_name for obj in objects]
+
+
+def delete_file(file_name: str) -> None:
+    """Delete a file from MinIO."""
+    client = get_minio_client()
+    ensure_bucket_exists(client)
+    client.remove_object(settings.MINIO_BUCKET, file_name)

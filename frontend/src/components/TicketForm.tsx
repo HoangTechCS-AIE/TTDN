@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { ToolCall, submitTicket } from "@/lib/api";
+import { FormToolCall, submitTicket } from "@/lib/api";
 
 interface TicketFormProps {
-    toolCall: ToolCall;
+    toolCall: FormToolCall;
     onComplete: (message: string) => void;
     onCancel: () => void;
 }

@@ -1,14 +1,27 @@
 """Pydantic schemas and SQLAlchemy ORM models for ChatHRMS."""
 
-from datetime import date, time, datetime
+from datetime import date, time, datetime, timezone
 from typing import Optional, Literal
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from sqlalchemy import Column, Integer, String, Float, Date, Time, DateTime, ForeignKey, JSON, Text
 from sqlalchemy.sql import func
 
 from app.models.database import Base
+
+
+def serialize_utc_datetime(value: Optional[datetime]) -> Optional[str]:
+    """Serialize naive SQLite timestamps as UTC-aware ISO 8601 strings."""
+    if value is None:
+        return None
+
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+
+    return value.isoformat().replace("+00:00", "Z")
 
 
 # ═══════════════════════════════════════════════════════════
@@ -177,8 +190,8 @@ class TicketStatusEnum(str, Enum):
 class LeavePayload(BaseModel):
     date_from: date
     date_to: date
-    leave_type: Literal["paid", "unpaid", "sick", "maternity"] = Field(
-        description="Loại nghỉ phép: paid (có lương), unpaid (không lương), sick (ốm), maternity (thai sản)"
+    leave_type: Literal["paid", "unpaid"] = Field(
+        description="Loại nghỉ phép: paid (có lương), unpaid (không lương)"
     )
     reason: str = Field(min_length=1)
 
@@ -234,6 +247,10 @@ class TicketResponse(BaseModel):
     payload: dict
     created_at: Optional[datetime] = None
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: Optional[datetime]) -> Optional[str]:
+        return serialize_utc_datetime(value)
+
 
 # --- Chat ---
 class ChatRequest(BaseModel):
@@ -255,6 +272,11 @@ class ChatMessageResponse(BaseModel):
     content: str
     created_at: datetime
 
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        serialized = serialize_utc_datetime(value)
+        return serialized or ""
+
 
 class ChatSessionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -263,3 +285,8 @@ class ChatSessionResponse(BaseModel):
     title: str
     created_at: datetime
     updated_at: datetime
+
+    @field_serializer("created_at", "updated_at")
+    def serialize_timestamp(self, value: datetime) -> str:
+        serialized = serialize_utc_datetime(value)
+        return serialized or ""
