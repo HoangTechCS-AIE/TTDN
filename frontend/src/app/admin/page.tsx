@@ -502,15 +502,15 @@ export default function AdminPage() {
                                     <table className="w-full text-left border-collapse">
                                         <thead>
                                             <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Ticket ID", "Employee", "Type", "Details", "Reason", "Status", "Created At", "Actions"].map((h) => (
-                                                    <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
+                                                {["ID", "Employee", "Type", "Details", "Reason", "Status", "Created At", "Actions"].map((h) => (
+                                                    <th key={h} className={`py-4 whitespace-nowrap ${h === "ID" ? "pl-4 pr-2 w-12" : "px-6"}`}>{h}</th>
                                                 ))}
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-outline/50">
                                             {tickets.map((tk) => (
                                                 <tr key={tk.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
-                                                    <td className="px-6 py-4 font-mono text-[13.5px] text-on-surface-variant">#{tk.id}</td>
+                                                    <td className="pl-4 pr-2 py-4 font-mono text-[13px] text-on-surface-variant w-12">#{tk.id}</td>
                                                     <td className="px-6 py-4 text-on-surface text-[15px]">{getEmployeeLabel(tk.employee_id, employees)}</td>
                                                     <td className="px-6 py-4 font-medium text-on-surface text-[15px] whitespace-nowrap">{getTicketTypeLabel(tk)}</td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{getTicketSummary(tk)}</td>
