@@ -74,7 +74,7 @@ export default function ChatMessage({ role, content, toolCall, isLastMessage, on
     if (isUser) {
         return (
             <div className="flex justify-end animate-fade-in w-full mb-6">
-                <div className="max-w-[82%] xl:max-w-[56rem] rounded-[24px] border border-outline/30 bg-surface-container-low px-5 py-3">
+                <div className="max-w-[82%] xl:max-w-[56rem] rounded-2xl bg-surface-container px-5 py-3.5 shadow-sm">
                     <p className="text-on-surface text-[15px] leading-relaxed whitespace-pre-wrap">{sanitized}</p>
                 </div>
             </div>
@@ -82,24 +82,27 @@ export default function ChatMessage({ role, content, toolCall, isLastMessage, on
     }
 
     return (
-        <div className="mb-8 w-full animate-fade-in">
-            <div className="w-full rounded-[28px] border border-outline/30 bg-surface-container-low/70 px-5 py-5 shadow-sm">
+        <div className="mb-8 w-full animate-fade-in flex">
+            {/* Optional AI Avatar placeholder if desired in the future */}
+            <div className="flex-grow max-w-full">
                 {bilingualContent ? (
-                    <div className="rounded-2xl bg-surface/85 px-4 py-4 md:px-5">
+                    <div className="w-full flex flex-col gap-6">
                         <section>
-                            <div className="mb-3 inline-flex items-center rounded-full border border-outline/20 bg-on-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-surface">
-                                VI
+                            <div className="mb-2 inline-flex items-center gap-1.5 object-contain">
+                                <span className="material-symbols-outlined text-[16px] text-primary">psychology</span>
+                                <span className="text-[12px] font-bold text-on-surface">Tiếng Việt</span>
                             </div>
                             <MessageBody content={bilingualContent.vietnamese} />
                         </section>
 
                         {bilingualContent.english && (
                             <>
-                                <div className="my-5 h-px w-full bg-outline/15" />
+                                <div className="h-px w-12 bg-outline" />
 
                                 <section>
-                                    <div className="mb-3 inline-flex items-center rounded-full border border-outline/20 bg-surface-container-high px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-on-surface-variant">
-                                        EN
+                                    <div className="mb-2 inline-flex items-center gap-1.5 object-contain">
+                                        <span className="material-symbols-outlined text-[16px] text-on-surface-variant">language</span>
+                                        <span className="text-[12px] font-bold text-on-surface-variant">English</span>
                                     </div>
                                     <MessageBody content={bilingualContent.english} />
                                 </section>
@@ -107,27 +110,33 @@ export default function ChatMessage({ role, content, toolCall, isLastMessage, on
                         )}
                     </div>
                 ) : (
-                    <div className="rounded-2xl bg-surface/80 p-4">
+                    <div className="w-full">
+                        <div className="mb-2 inline-flex items-center gap-1.5 object-contain">
+                            <span className="material-symbols-outlined text-[16px] text-primary">psychology</span>
+                            <span className="text-[12px] font-bold text-on-surface">ChatHRMS</span>
+                        </div>
                         <MessageBody content={sanitized} />
                     </div>
                 )}
 
                 {!isUser && toolCall?.type === "chart" && (
-                    <InlinePieChart toolCall={toolCall} />
+                    <div className="mt-4">
+                        <InlinePieChart toolCall={toolCall} />
+                    </div>
                 )}
 
                 {isLastMessage && pendingFormType && onConfirm && (
-                    <div className="mt-4 flex flex-wrap gap-3 animate-fade-in md:px-5">
+                    <div className="mt-5 flex flex-wrap gap-3 animate-fade-in">
                         <button
                             onClick={() => onConfirm(true)}
-                            className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-[14px] font-semibold text-on-primary transition-all hover:bg-primary/90 active:scale-95 shadow-sm"
+                            className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-[14px] font-semibold text-on-primary transition-all hover:bg-primary-container active:scale-95 shadow-sm"
                         >
                             <span className="material-symbols-outlined text-[18px]">check_circle</span>
                             Accept
                         </button>
                         <button
                             onClick={() => onConfirm(false)}
-                            className="flex items-center gap-2 rounded-xl bg-surface-container-highest px-5 py-2.5 text-[14px] font-semibold text-on-surface transition-all hover:bg-surface-container active:scale-95 border border-outline/20"
+                            className="flex items-center gap-2 rounded-xl bg-surface-container px-5 py-2.5 text-[14px] font-semibold text-on-surface transition-all hover:bg-surface-container-high active:scale-95 border border-outline"
                         >
                             <span className="material-symbols-outlined text-[18px]">cancel</span>
                             Reject

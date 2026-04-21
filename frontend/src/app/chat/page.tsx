@@ -450,7 +450,7 @@ export default function ChatPage() {
                                         <button
                                             key={q.title}
                                             onClick={() => handleSend(q.desc)}
-                                            className="bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col items-start px-5 py-4 rounded-2xl active:scale-[0.98] text-left border border-outline/20"
+                                            className="bg-surface hover:bg-surface-container-low transition-colors flex flex-col items-start px-5 py-4 rounded-2xl active:scale-[0.98] text-left border border-outline shadow-sm"
                                         >
                                             <span className="text-[14px] font-semibold text-on-surface">{q.title}</span>
                                             <span className="text-[13px] text-on-surface-variant mt-1 leading-relaxed">{q.desc}</span>

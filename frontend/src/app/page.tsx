@@ -56,7 +56,7 @@ export default function LoginPage() {
               value={employeeCode}
               onChange={(e) => setEmployeeCode(e.target.value)}
               placeholder="Employee ID"
-              className="w-full bg-surface border border-outline px-5 py-4 rounded-xl text-on-surface text-base outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-outline-variant"
+              className="w-full bg-surface border border-outline px-5 py-4 rounded-xl text-on-surface text-base outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-on-surface-variant/60"
               autoFocus
             />
           </div>

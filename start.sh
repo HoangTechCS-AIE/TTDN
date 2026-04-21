@@ -10,12 +10,20 @@ BACKEND_DIR="$REPO_ROOT/backend"
 FRONTEND_DIR="$REPO_ROOT/frontend"
 BACKEND_BIN="/home/hahoang/miniconda3/envs/chathrms/bin/uvicorn"
 
+# Bind host: 0.0.0.0 = cho phép truy cập từ mạng LAN
+BIND_HOST="0.0.0.0"
+
+# Auto-detect LAN IP (lấy IP đầu tiên không phải 127.0.0.1 và docker)
+LAN_IP=$(ip -4 addr show | grep 'inet ' | grep -v '127.0.0.1' | grep -v 'docker' | grep -v 'br-' | awk '{print $2}' | cut -d/ -f1 | head -n 1)
+LAN_IP="${LAN_IP:-localhost}"
+
 BACKEND_PID=""
 FRONTEND_PID=""
 STARTED_BACKEND=0
 STARTED_FRONTEND=0
 
 echo "🚀 Khởi động hệ thống ChatHRMS..."
+echo "🌐 IP mạng LAN: $LAN_IP"
 
 get_listen_pid() {
     local port="$1"
@@ -108,7 +116,7 @@ start_backend() {
 
     (
         cd "$BACKEND_DIR" || exit 1
-        "$BACKEND_BIN" app.main:app --port 8000
+        "$BACKEND_BIN" app.main:app --host "$BIND_HOST" --port 8000
     ) &
     BACKEND_PID=$!
     STARTED_BACKEND=1
@@ -136,7 +144,7 @@ start_frontend() {
 
     (
         cd "$FRONTEND_DIR" || exit 1
-        npm run start
+        npm run start -- --hostname "$BIND_HOST"
     ) &
     FRONTEND_PID=$!
     STARTED_FRONTEND=1
@@ -152,9 +160,17 @@ start_frontend
 
 echo "=================================================="
 echo "✅ Hệ thống đã sẵn sàng!"
-echo "👉 Frontend (Client): http://localhost:3000"
-echo "👉 Backend (API):    http://localhost:8000/docs"
-echo "💡 Bấm Ctrl+C để dừng tất cả dịch vụ."
+echo ""
+echo "  📌 Truy cập cục bộ (local):"
+echo "     Frontend: http://localhost:3000"
+echo "     Backend:  http://localhost:8000/docs"
+echo ""
+echo "  🌐 Truy cập từ mạng công ty (LAN):"
+echo "     Frontend: http://$LAN_IP:3000"
+echo "     Backend:  http://$LAN_IP:8000/docs"
+echo ""
+echo "  💡 Chia sẻ link trên cho đồng nghiệp trong cùng mạng"
+echo "  💡 Bấm Ctrl+C để dừng tất cả dịch vụ."
 echo "=================================================="
 
 wait

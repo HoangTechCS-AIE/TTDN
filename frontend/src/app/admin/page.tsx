@@ -320,7 +320,7 @@ export default function AdminPage() {
             )}
 
             {/* Header */}
-            <header className="fixed top-0 w-full z-40 bg-surface/90 backdrop-blur-md border-b border-outline/30 h-16">
+            <header className="fixed top-0 w-full z-40 bg-surface/90 backdrop-blur-md border-b border-outline h-16">
                 <div className="flex justify-between items-center px-6 h-full max-w-6xl mx-auto">
                     <div className="flex items-center gap-6">
                         <span className="text-lg font-semibold tracking-tight text-on-surface">Alabaster HR</span>
@@ -416,7 +416,7 @@ export default function AdminPage() {
 
                 {/* Directory & Tickets */}
                 <section className="space-y-4 animate-fade-in" style={{ animationDelay: '0.2s' }}>
-                    <div className="px-1 border-b border-outline/30 flex justify-between items-center pb-2">
+                    <div className="px-1 border-b border-outline flex justify-between items-center pb-2">
                         <div className="flex gap-6">
                             <button
                                 onClick={() => setActiveTab('employees')}
@@ -465,7 +465,7 @@ export default function AdminPage() {
                                                 ))}
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-outline/50">
+                                        <tbody className="divide-y divide-outline">
                                             {employees.map((emp) => (
                                                 <tr key={emp.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
                                                     <td className="px-6 py-4 font-mono text-[13.5px] text-on-surface-variant">{emp.employee_code}</td>
@@ -507,7 +507,7 @@ export default function AdminPage() {
                                                 ))}
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-outline/50">
+                                        <tbody className="divide-y divide-outline">
                                             {tickets.map((tk) => (
                                                 <tr key={tk.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
                                                     <td className="pl-4 pr-2 py-4 font-mono text-[13px] text-on-surface-variant w-12">#{tk.id}</td>
@@ -567,7 +567,7 @@ export default function AdminPage() {
                                                 ))}
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-outline/50">
+                                        <tbody className="divide-y divide-outline">
                                             {documents.map((doc) => (
                                                 <tr key={`${doc.source}-${doc.name}`} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
                                                     <td className="px-6 py-4 font-medium text-on-surface text-[15px]">{doc.name}</td>
@@ -620,8 +620,8 @@ export default function AdminPage() {
             {/* Employee Modal */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-container-highest/60 backdrop-blur-sm p-4">
-                    <div className="bg-surface rounded-[24px] w-full max-w-lg shadow-sm border border-outline/30 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
-                        <div className="px-6 py-4 border-b border-outline/30 flex justify-between items-center bg-surface-container-lowest">
+                    <div className="bg-surface rounded-[24px] w-full max-w-lg shadow-sm border border-outline overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-outline flex justify-between items-center bg-surface-container-lowest">
                             <h3 className="text-lg font-semibold text-on-surface">{editingEmpId ? "Edit Employee" : "Add Employee"}</h3>
                             <button type="button" onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors">
                                 <span className="material-symbols-outlined text-[20px]">close</span>

@@ -38,10 +38,10 @@ export default function MyTicketsPanel({
             )}
 
             <aside
-                className={`fixed right-0 top-0 z-50 h-full w-full max-w-md transform border-l border-outline/20 bg-surface shadow-2xl transition-transform duration-300 ${open ? "translate-x-0" : "translate-x-full"
+                className={`fixed right-0 top-0 z-50 h-full w-full max-w-md transform border-l border-outline bg-surface shadow-2xl transition-transform duration-300 ${open ? "translate-x-0" : "translate-x-full"
                     }`}
             >
-                <div className="flex h-16 items-center justify-between border-b border-outline/20 px-5">
+                <div className="flex h-16 items-center justify-between border-b border-outline px-5">
                     <div>
                         <h2 className="text-base font-semibold text-on-surface">My Tickets</h2>
                         <p className="text-xs text-on-surface-variant">Track your requests</p>
@@ -49,7 +49,7 @@ export default function MyTicketsPanel({
                     <div className="flex items-center gap-2">
                         <button
                             onClick={onRefresh}
-                            className="rounded-full border border-outline/20 px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container"
+                            className="rounded-full border border-outline px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container"
                         >
                             Refresh
                         </button>
@@ -64,11 +64,11 @@ export default function MyTicketsPanel({
 
                 <div className="h-[calc(100%-4rem)] overflow-y-auto px-4 py-4">
                     {loading ? (
-                        <div className="rounded-2xl border border-outline/20 bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
+                        <div className="rounded-2xl border border-outline bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
                             Loading tickets...
                         </div>
                     ) : tickets.length === 0 ? (
-                        <div className="rounded-2xl border border-outline/20 bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
+                        <div className="rounded-2xl border border-outline bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
                             You have no tickets yet.
                         </div>
                     ) : (
@@ -76,7 +76,7 @@ export default function MyTicketsPanel({
                             {tickets.map((ticket) => (
                                 <div
                                     key={ticket.id}
-                                    className="rounded-2xl border border-outline/20 bg-surface-container-lowest p-4 shadow-sm"
+                                    className="rounded-2xl border border-outline bg-surface-container-lowest p-4 shadow-sm"
                                 >
                                     <div className="mb-3 flex items-start justify-between gap-3">
                                         <div>

@@ -88,7 +88,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                                     value={formData[key] || ""}
                                     onChange={(e) => handleChange(key, e.target.value)}
                                     rows={4}
-                                    className="min-h-[144px] w-full resize-none rounded-xl border border-outline bg-surface px-4 py-3 text-base text-on-surface shadow-sm outline-none transition-all placeholder:text-outline-variant focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                    className="min-h-[144px] w-full resize-none rounded-xl border border-outline bg-surface px-4 py-3 text-base text-on-surface shadow-sm outline-none transition-all placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/20"
                                     placeholder={`Enter ${field.label.toLowerCase()}...`}
                                 />
                             ) : (
@@ -96,7 +96,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                                     type={field.type}
                                     value={formData[key] || ""}
                                     onChange={(e) => handleChange(key, e.target.value)}
-                                    className="w-full bg-surface border border-outline rounded-xl px-4 py-3 text-base text-on-surface outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-outline-variant shadow-sm"
+                                    className="w-full bg-surface border border-outline rounded-xl px-4 py-3 text-base text-on-surface outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-on-surface-variant shadow-sm"
                                     placeholder={`Enter ${field.label.toLowerCase()}...`}
                                 />
                             )}

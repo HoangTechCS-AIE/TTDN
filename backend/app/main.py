@@ -37,10 +37,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS for Next.js frontend
+# CORS for Next.js frontend (cho phép truy cập từ mạng LAN)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://10.22.4.231:3000",
+    ],
+    allow_origin_regex=r"^http://10\.\d+\.\d+\.\d+:\d+$",  # Mọi IP nội bộ 10.x.x.x
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

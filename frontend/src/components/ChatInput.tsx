@@ -58,7 +58,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                     <span className="text-[13px] text-on-surface font-medium truncate">{attachedFile.name}</span>
                     <button
                         onClick={() => setAttachedFile(null)}
-                        className="w-5 h-5 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors ml-1 text-on-surface-variant focus:outline-none"
+                        className="w-5 h-5 flex items-center justify-center rounded-full hover:bg-outline transition-colors ml-1 text-on-surface focus:outline-none"
                     >
                         <span className="material-symbols-outlined text-[14px]">close</span>
                     </button>
@@ -95,7 +95,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                         placeholder={placeholder || (attachedFile ? "Add a message about this document..." : "Message ChatHRMS...")}
                         disabled={disabled}
                         rows={1}
-                        className="w-full bg-transparent border-none focus:ring-0 text-on-surface placeholder:text-on-surface-variant/60 px-2 resize-none overflow-hidden outline-none flex items-center text-[15px] leading-relaxed"
+                        className="w-full bg-transparent border-none focus:ring-0 text-on-surface placeholder:text-on-surface-variant px-2 resize-none overflow-hidden outline-none flex items-center text-[15px] leading-relaxed"
                         style={{ minHeight: "24px", maxHeight: "200px" }}
                     />
                 </div>
