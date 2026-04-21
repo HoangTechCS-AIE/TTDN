@@ -211,7 +211,7 @@ export default function ChatPage() {
     };
 
     const handleSend = async (text: string, file?: File) => {
-        const displayMsg = file ? `[Đính kèm: ${file.name}]\n${text}` : text;
+        const displayMsg = file ? `[Attachment: ${file.name}]\n${text}` : text;
         const initialConversationId = conversationId;
         addMessage("user", displayMsg);
         setLoading(true);
@@ -308,10 +308,10 @@ export default function ChatPage() {
 
                         <button
                             className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors`}
-                            title={!desktopSidebarOpen ? "Search chats" : undefined}
+                            title={!desktopSidebarOpen ? "Search" : undefined}
                         >
                             <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">search</span>
-                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Search chats</span>
+                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Search</span>
                         </button>
 
                         <button
@@ -327,11 +327,11 @@ export default function ChatPage() {
                             <button
                                 onClick={() => router.push("/admin")}
                                 className={`w-full flex items-center ${desktopSidebarOpen ? 'justify-between gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors relative`}
-                                title={!desktopSidebarOpen ? "Admin Dashboard" : undefined}
+                                title={!desktopSidebarOpen ? "Admin Panel" : undefined}
                             >
                                 <div className={`flex items-center ${desktopSidebarOpen ? 'gap-2' : ''}`}>
                                     <span className="material-symbols-outlined text-[18px] text-primary shrink-0">admin_panel_settings</span>
-                                    <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Admin Dashboard</span>
+                                    <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Admin Panel</span>
                                 </div>
                                 {pendingAdminTickets > 0 && (
                                     <span className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white font-bold shrink-0 ${!desktopSidebarOpen ? 'absolute top-1 right-1 h-[14px] min-w-[14px] text-[8px]' : ''}`}>
@@ -345,7 +345,7 @@ export default function ChatPage() {
                     {/* Recents list */}
                     <div className={`flex-1 flex flex-col ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
                         <div className="px-3 py-2">
-                            <span className="text-xs font-semibold text-on-surface-variant/70">Recents</span>
+                            <span className="text-xs font-semibold text-on-surface-variant/70">Recent</span>
                         </div>
                         <div className="space-y-0.5 relative">
                             {sessions.map(s => (
@@ -355,7 +355,7 @@ export default function ChatPage() {
                                     onClick={() => loadSession(s.id)}
                                 >
                                     <span className={`min-w-0 flex-1 truncate text-[14px] ${conversationId === s.id ? 'font-medium text-on-surface' : 'text-on-surface'}`}>
-                                        {s.title || "New Chat"}
+                                        {s.title || "New chat"}
                                     </span>
 
                                     <div className={`absolute right-1 px-1 bg-gradient-to-l from-[#ececec] via-[#ececec] to-transparent flex items-center justify-end pl-6 ${conversationId === s.id ? 'opacity-100 flex pointer-events-auto' : 'opacity-0 group-hover:opacity-100 group-hover:flex pointer-events-auto'}`}>
@@ -435,25 +435,28 @@ export default function ChatPage() {
                     <div className={`${chatShellWidthClass} mx-auto flex flex-col gap-6`}>
 
                         {messages.length === 0 && (
-                            <div className="mt-10 flex min-h-[42vh] flex-col items-center justify-center animate-fade-in">
-                                <h2 className="text-[28px] md:text-[32px] font-semibold text-on-surface mb-12 font-headline tracking-tight text-center">
-                                    Ready when you are.
+                            <div className="mt-4 flex min-h-[30vh] flex-col items-center justify-center animate-fade-in">
+                                <h2 className="text-[28px] md:text-[32px] font-semibold text-on-surface mb-10 font-headline tracking-tight text-center">
+                                    Hello {user.full_name}, how can I help today?
                                 </h2>
 
                                 <div className="mt-auto grid w-full max-w-5xl grid-cols-1 gap-3 px-2 md:grid-cols-2 xl:grid-cols-4">
                                     {[
-                                        { title: "Policy Lookup", desc: "What is the holiday bonus policy?" },
-                                        { title: "Personal Info", desc: "View my contract details" },
-                                        { title: "Leave Request", desc: "I want to request leave" },
-                                        { title: "Attendance", desc: "I forgot to check-in yesterday" }
+                                        { icon: "policy", title: "Policy Search", desc: "What is the holiday bonus policy?" },
+                                        { icon: "badge", title: "My Profile", desc: "Show me my contract details" },
+                                        { icon: "event_busy", title: "Request Leave", desc: "I want to create a leave request" },
+                                        { icon: "schedule", title: "Attendance", desc: "I forgot to check in yesterday" }
                                     ].map((q) => (
                                         <button
                                             key={q.title}
                                             onClick={() => handleSend(q.desc)}
-                                            className="bg-surface hover:bg-surface-container-low transition-colors flex flex-col items-start px-5 py-4 rounded-2xl active:scale-[0.98] text-left border border-outline shadow-sm"
+                                            className="bg-surface hover:bg-surface-container-low transition-colors flex flex-col items-start px-5 py-4 rounded-2xl active:scale-[0.98] text-left border border-outline shadow-sm group"
                                         >
-                                            <span className="text-[14px] font-semibold text-on-surface">{q.title}</span>
-                                            <span className="text-[13px] text-on-surface-variant mt-1 leading-relaxed">{q.desc}</span>
+                                            <div className="flex items-center gap-2 mb-1.5">
+                                                <span className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-primary transition-colors">{q.icon}</span>
+                                                <span className="text-[14px] font-semibold text-on-surface">{q.title}</span>
+                                            </div>
+                                            <span className="text-[13px] text-on-surface-variant leading-relaxed">{q.desc}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -467,7 +470,7 @@ export default function ChatPage() {
                                 content={msg.content}
                                 toolCall={msg.toolCall}
                                 isLastMessage={index === messages.length - 1}
-                                onConfirm={(accept) => handleSend(accept ? "Có" : "Không")}
+                                onConfirm={(accept) => handleSend(accept ? "Yes" : "No")}
                             />
                         ))}
 
@@ -494,7 +497,7 @@ export default function ChatPage() {
                         <ChatInput
                             onSend={handleSend}
                             disabled={loading}
-                            placeholder="Type your question here..."
+                            placeholder="Ask ChatHRMS anything..."
                         />
                         <div className="text-center mt-3">
                             <p className="text-[11px] text-on-surface-variant/80">

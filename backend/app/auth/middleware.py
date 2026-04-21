@@ -31,7 +31,7 @@ async def get_current_user(
     """Decode JWT and return the current user ORM object."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Token không hợp lệ hoặc đã hết hạn",
+        detail="Token is invalid or has expired",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
@@ -56,6 +56,6 @@ async def require_admin(current_user: EmployeeORM = Depends(get_current_user)) -
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bạn không có quyền truy cập chức năng này. Yêu cầu quyền Admin.",
+            detail="You do not have permission to access this feature. Admin access is required.",
         )
     return current_user

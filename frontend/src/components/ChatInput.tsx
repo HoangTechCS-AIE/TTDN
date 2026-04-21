@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 interface ChatInputProps {
     onSend: (message: string, file?: File) => void;
@@ -13,6 +13,17 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
     const [attachedFile, setAttachedFile] = useState<File | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const shouldRestoreFocusRef = useRef(false);
+
+    const focusTextarea = useCallback(() => {
+        window.requestAnimationFrame(() => {
+            if (!textareaRef.current) return;
+
+            textareaRef.current.focus();
+            const cursorPosition = textareaRef.current.value.length;
+            textareaRef.current.setSelectionRange(cursorPosition, cursorPosition);
+        });
+    }, []);
 
     useEffect(() => {
         if (textareaRef.current) {
@@ -21,14 +32,23 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
         }
     }, [value]);
 
+    useEffect(() => {
+        if (!disabled && shouldRestoreFocusRef.current) {
+            shouldRestoreFocusRef.current = false;
+            focusTextarea();
+        }
+    }, [disabled, focusTextarea]);
+
     const handleSubmit = () => {
         const trimmed = value.trim();
         if (!trimmed && !attachedFile) return;
         if (disabled) return;
 
+        shouldRestoreFocusRef.current = true;
         onSend(trimmed || "Please check the attached document.", attachedFile || undefined);
         setValue("");
         setAttachedFile(null);
+        focusTextarea();
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -42,7 +62,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
         const file = e.target.files?.[0];
         if (file) {
             if (!file.name.endsWith(".docx")) {
-                alert("Chỉ hỗ trợ upload file .docx");
+                alert("Only .docx files are supported.");
                 return;
             }
             setAttachedFile(file);
@@ -93,7 +113,6 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                         onChange={(e) => setValue(e.target.value)}
                         onKeyDown={handleKeyDown}
                         placeholder={placeholder || (attachedFile ? "Add a message about this document..." : "Message ChatHRMS...")}
-                        disabled={disabled}
                         rows={1}
                         className="w-full bg-transparent border-none focus:ring-0 text-on-surface placeholder:text-on-surface-variant px-2 resize-none overflow-hidden outline-none flex items-center text-[15px] leading-relaxed"
                         style={{ minHeight: "24px", maxHeight: "200px" }}

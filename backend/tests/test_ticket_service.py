@@ -25,7 +25,7 @@ def test_validate_leave_ticket_payload_normalizes_dates():
 
 
 def test_validate_leave_ticket_payload_rejects_inverted_date_range():
-    with pytest.raises(ValueError, match="Ngày kết thúc phải sau hoặc bằng ngày bắt đầu"):
+    with pytest.raises(ValueError, match="End date must be on or after the start date"):
         validate_ticket_payload(
             "leave",
             {
@@ -75,8 +75,8 @@ def test_build_ticket_type_chart_data_groups_tickets_into_four_categories():
     chart_data = build_ticket_type_chart_data(tickets)
 
     assert chart_data == [
-        {"key": "leave_paid", "label": "Nghi phep co luong", "value": 2, "color": "#1d4ed8"},
-        {"key": "leave_unpaid", "label": "Nghi phep khong luong", "value": 1, "color": "#0f766e"},
+        {"key": "leave_paid", "label": "Paid Leave", "value": 2, "color": "#1d4ed8"},
+        {"key": "leave_unpaid", "label": "Unpaid Leave", "value": 1, "color": "#0f766e"},
         {"key": "missing_check_in", "label": "Miss check-in", "value": 1, "color": "#f59e0b"},
         {"key": "missing_check_out", "label": "Miss check-out", "value": 1, "color": "#e11d48"},
     ]

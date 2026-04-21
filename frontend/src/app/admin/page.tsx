@@ -9,7 +9,7 @@ import { getTicketReason, getTicketSummary, getTicketTypeLabel } from "@/lib/tic
 function getEmployeeLabel(employeeId: number, employees: Employee[]) {
     const employee = employees.find((item) => item.id === employeeId);
     if (!employee) {
-        return `Emp ${employeeId}`;
+        return `Employee #${employeeId}`;
     }
     return `${employee.employee_code} • ${employee.full_name}`;
 }
@@ -24,7 +24,7 @@ function formatTicketCreatedAt(createdAt?: string | null) {
         return createdAt;
     }
 
-    return parsedDate.toLocaleString("vi-VN", {
+    return parsedDate.toLocaleString("en-US", {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -32,6 +32,10 @@ function formatTicketCreatedAt(createdAt?: string | null) {
         minute: "2-digit",
         hour12: false,
     });
+}
+
+function formatTicketStatus(status: TicketStatus) {
+    return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 function createEmptyEmployeeForm(): EmployeeCreateRequest {
@@ -517,7 +521,7 @@ export default function AdminPage() {
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px] min-w-[220px]">{getTicketReason(tk)}</td>
                                                     <td className="px-6 py-4">
                                                         <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${tk.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : tk.status === 'rejected' ? 'bg-error text-on-error' : 'bg-surface-container text-on-surface-variant'}`}>
-                                                            {tk.status}
+                                                            {formatTicketStatus(tk.status)}
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatTicketCreatedAt(tk.created_at)}</td>
@@ -586,7 +590,10 @@ export default function AdminPage() {
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatBytes(doc.size_bytes)}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{new Date(doc.modified_at).toLocaleString("vi-VN")}</td>
+                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{new Date(doc.modified_at).toLocaleString("en-US", {
+                                                        dateStyle: "medium",
+                                                        timeStyle: "short",
+                                                    })}</td>
                                                     <td className="px-6 py-4">
                                                         <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${doc.searchable ? "bg-emerald-100 text-emerald-800" : "bg-surface-container text-on-surface-variant"}`}>
                                                             {doc.searchable ? "Ready" : "Pending"}

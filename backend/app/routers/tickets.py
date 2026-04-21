@@ -75,5 +75,5 @@ async def change_ticket_status(
     """Approve or reject a ticket (Admin only)."""
     ticket = await update_ticket_status(db, ticket_id, request.status.value)
     if not ticket:
-        raise HTTPException(status_code=404, detail="Phiếu yêu cầu không tồn tại")
+        raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket

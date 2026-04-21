@@ -21,6 +21,10 @@ function getStatusClasses(status: string) {
     return "bg-amber-100 text-amber-800";
 }
 
+function formatTicketStatus(status: string) {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 export default function MyTicketsPanel({
     open,
     loading,
@@ -84,13 +88,16 @@ export default function MyTicketsPanel({
                                                 #{ticket.id} • {getTicketTypeLabel(ticket)}
                                             </p>
                                             <p className="mt-1 text-xs text-on-surface-variant">
-                                                {new Date(ticket.created_at).toLocaleString("vi-VN")}
+                                                {new Date(ticket.created_at).toLocaleString("en-US", {
+                                                    dateStyle: "medium",
+                                                    timeStyle: "short",
+                                                })}
                                             </p>
                                         </div>
                                         <span
                                             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${getStatusClasses(ticket.status)}`}
                                         >
-                                            {ticket.status}
+                                            {formatTicketStatus(ticket.status)}
                                         </span>
                                     </div>
 

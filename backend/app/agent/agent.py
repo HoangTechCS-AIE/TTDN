@@ -477,18 +477,18 @@ def build_form_response(form_type: str) -> dict:
                 "type": "form",
                 "form_type": "leave",
                 "fields": {
-                    "date_from": {"label": "Ngày bắt đầu", "type": "date", "required": True},
-                    "date_to": {"label": "Ngày kết thúc", "type": "date", "required": True},
+                    "date_from": {"label": "Start Date", "type": "date", "required": True},
+                    "date_to": {"label": "End Date", "type": "date", "required": True},
                     "leave_type": {
-                        "label": "Loại nghỉ phép",
+                        "label": "Leave Type",
                         "type": "select",
                         "required": True,
                         "options": [
-                            {"value": "paid", "label": "Nghỉ phép có lương"},
-                            {"value": "unpaid", "label": "Nghỉ phép không lương"},
+                            {"value": "paid", "label": "Paid Leave"},
+                            {"value": "unpaid", "label": "Unpaid Leave"},
                         ],
                     },
-                    "reason": {"label": "Lý do", "type": "textarea", "required": True},
+                    "reason": {"label": "Reason", "type": "textarea", "required": True},
                 },
             },
         }
@@ -502,18 +502,18 @@ def build_form_response(form_type: str) -> dict:
             "type": "form",
             "form_type": "missing_checkin",
             "fields": {
-                "date": {"label": "Ngày", "type": "date", "required": True},
-                "expected_time": {"label": "Giờ dự kiến", "type": "time", "required": True},
+                "date": {"label": "Date", "type": "date", "required": True},
+                "expected_time": {"label": "Expected Time", "type": "time", "required": True},
                 "check_type": {
-                    "label": "Loại",
+                    "label": "Type",
                     "type": "select",
                     "required": True,
                     "options": [
-                        {"value": "check_in", "label": "Check-in (Vào)"},
-                        {"value": "check_out", "label": "Check-out (Ra)"},
+                        {"value": "check_in", "label": "Check-in"},
+                        {"value": "check_out", "label": "Check-out"},
                     ],
                 },
-                "reason": {"label": "Lý do", "type": "textarea", "required": True},
+                "reason": {"label": "Reason", "type": "textarea", "required": True},
             },
         },
     }

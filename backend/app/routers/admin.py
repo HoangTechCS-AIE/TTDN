@@ -37,7 +37,7 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     """Simple login: look up employee by code and issue JWT."""
     employee = await get_employee_by_code(db, request.employee_code)
     if not employee:
-        raise HTTPException(status_code=401, detail="Mã nhân viên không tồn tại")
+        raise HTTPException(status_code=401, detail="Employee ID does not exist")
 
     token = create_access_token(data={"sub": employee.employee_code})
     return LoginResponse(
@@ -66,7 +66,7 @@ async def create_employee(
 ):
     existing = await get_employee_by_code(db, request.employee_code)
     if existing:
-        raise HTTPException(status_code=400, detail="Mã nhân viên đã tồn tại")
+        raise HTTPException(status_code=400, detail="Employee ID already exists")
     
     emp = EmployeeORM(**request.model_dump())
     db.add(emp)
@@ -84,7 +84,7 @@ async def update_employee(
     result = await db.execute(select(EmployeeORM).where(EmployeeORM.id == emp_id))
     emp = result.scalar_one_or_none()
     if not emp:
-        raise HTTPException(status_code=404, detail="Nhân viên không tồn tại")
+        raise HTTPException(status_code=404, detail="Employee not found")
         
     update_data = request.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -103,7 +103,7 @@ async def delete_employee(
     result = await db.execute(select(EmployeeORM).where(EmployeeORM.id == emp_id))
     emp = result.scalar_one_or_none()
     if not emp:
-        raise HTTPException(status_code=404, detail="Nhân viên không tồn tại")
+        raise HTTPException(status_code=404, detail="Employee not found")
 
     session_ids_result = await db.execute(
         select(ChatSessionORM.id).where(ChatSessionORM.employee_id == emp_id)
@@ -122,7 +122,7 @@ async def delete_employee(
     await db.execute(delete(LeaveBalanceORM).where(LeaveBalanceORM.employee_id == emp_id))
     await db.delete(emp)
     await db.commit()
-    return {"message": "Đã xóa nhân viên"}
+    return {"message": "Employee deleted successfully"}
 
 
 @router.get("/api/admin/documents", response_model=List[DocumentLibraryItemResponse])
@@ -141,7 +141,7 @@ async def upload_document(
 ):
     """Upload a .docx file: store in MinIO and ingest into ChromaDB."""
     if not file.filename.endswith(".docx"):
-        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file .docx")
+        raise HTTPException(status_code=400, detail="Only .docx files are supported.")
 
     file_data = await file.read()
     original_name = file.filename
@@ -151,7 +151,7 @@ async def upload_document(
 
     if stored_name != original_name:
         warnings.append(
-            f"File trùng tên nên đã được lưu thành '{stored_name}' để tránh ghi đè dữ liệu cũ."
+            f"A file with the same name already existed, so it was saved as '{stored_name}' to avoid overwriting the previous upload."
         )
 
     try:
@@ -159,11 +159,11 @@ async def upload_document(
         storage_targets.append("minio")
     except Exception as exc:
         logger.warning("MinIO unavailable for %s: %s", stored_name, exc)
-        warnings.append("MinIO hiện không khả dụng, file được lưu tạm ở local storage.")
+        warnings.append("MinIO is currently unavailable, so the file was stored in local storage only.")
 
     chunk_count = ingest_document(local_path, stored_name)
 
-    message = f"Tài liệu '{stored_name}' đã được upload và xử lý thành công."
+    message = f"Document '{stored_name}' was uploaded and processed successfully."
     if warnings:
         message = f"{message} {' '.join(warnings)}"
 
@@ -184,9 +184,9 @@ async def delete_document(
     """Delete an uploaded document and its vector embeddings."""
     try:
         delete_document_file(filename)
-        return {"message": f"Đã xóa tài liệu '{filename}' thành công."}
+        return {"message": f"Document '{filename}' was deleted successfully."}
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         logger.error("Error deleting document %s: %s", filename, exc)
-        raise HTTPException(status_code=500, detail="Không thể xóa tài liệu. Kiểm tra log hệ thống.")
+        raise HTTPException(status_code=500, detail="Unable to delete the document. Check the system logs.")

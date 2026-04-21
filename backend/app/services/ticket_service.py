@@ -20,11 +20,11 @@ TICKET_CATEGORY_ORDER = (
 )
 TICKET_CATEGORY_METADATA = {
     "leave_paid": {
-        "label": "Nghi phep co luong",
+        "label": "Paid Leave",
         "color": "#1d4ed8",
     },
     "leave_unpaid": {
-        "label": "Nghi phep khong luong",
+        "label": "Unpaid Leave",
         "color": "#0f766e",
     },
     "missing_check_in": {
@@ -43,7 +43,7 @@ def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
     try:
         normalized_type = TicketTypeEnum(ticket_type)
     except ValueError as exc:
-        raise ValueError("Loại phiếu không hợp lệ.") from exc
+        raise ValueError("Invalid ticket type.") from exc
 
     try:
         if normalized_type == TicketTypeEnum.leave:
@@ -54,7 +54,7 @@ def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
         for error in exc.errors():
             path = ".".join(str(part) for part in error["loc"])
             details.append(f"{path}: {error['msg']}")
-        raise ValueError("Dữ liệu phiếu không hợp lệ. " + "; ".join(details)) from exc
+        raise ValueError("Invalid ticket data. " + "; ".join(details)) from exc
 
 
 def normalize_leave_type(value: Optional[str]) -> str:
