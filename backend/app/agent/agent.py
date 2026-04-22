@@ -22,6 +22,7 @@ from app.agent.intents import (
     normalize_confirmation_text,
 )
 from app.agent.leave_insights import parse_leave_insights_query_result
+from app.agent.ticket_details import parse_ticket_detail_query_result
 from app.agent.ticket_analytics import parse_ticket_analytics_query_result
 from app.agent.workforce_analytics import parse_workforce_analytics_query_result
 from app.agent.ticket_forms import (
@@ -51,6 +52,7 @@ from app.services.hr_service import (
 from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
 from app.services.rag_service import search_policies
+from app.services.ticket_details_service import run_ticket_detail_query
 from app.services.ticket_analytics_service import run_ticket_analytics_query
 from app.services.workforce_analytics_service import run_workforce_analytics_query
 
@@ -106,8 +108,20 @@ Nhiệm vụ:
    - Với biểu đồ so sánh, dùng `analysis_type="comparison_chart"`.
    - Với giải thích lý do, dùng `analysis_type="reason_summary"` và phải chỉ rõ `employee_id` hoặc `employee_name`.
    - Nếu user hỏi "tại sao nghỉ nhiều", mặc định ưu tiên `status="approved"` trừ khi họ nói rõ trạng thái khác.
-7. **Analytics ticket / truy vấn dữ liệu ticket**: Dùng tool `query_ticket_analytics` cho mọi câu hỏi về số lượng, phân bổ, biểu đồ, tỷ lệ, xu hướng, so sánh theo tháng, theo nhân viên, theo phòng ban hoặc lọc ticket theo điều kiện.
-   - Đây là tool CHÍNH cho các câu hỏi dạng dữ liệu ticket. Không tự suy luận số liệu khi chưa gọi tool.
+7. **Chi tiết ticket / danh sách ticket cụ thể**: Dùng tool `query_ticket_details` khi user hỏi ở mức từng ticket hoặc muốn xem danh sách ticket thật.
+   - Dùng tool này cho các câu như:
+     - "hiện tại có những ticket nào chưa được duyệt"
+     - "ai gửi ticket đó"
+     - "nội dung ticket là gì"
+     - "đơn đó nghỉ từ ngày nào đến ngày nào"
+     - "ticket #123 là gì"
+   - Đây là tool CHÍNH cho record-level ticket details. KHÔNG dùng `query_ticket_analytics` cho các câu hỏi này.
+   - Nếu user nói "ticket đó", "đơn đó", "nội dung là gì" sau một lượt trước vừa xác định được ticket hoặc một nhóm ticket nhỏ, hãy giữ cùng phạm vi/filter gần nhất từ ngữ cảnh chat để truy vấn tiếp.
+   - Nếu có đúng 1 ticket khớp điều kiện, hãy trả lời trực tiếp ticket đó bằng ngôn ngữ tự nhiên: ai gửi, trạng thái gì, nội dung/lý do gì.
+   - Nếu có nhiều ticket khớp điều kiện, hãy liệt kê những ticket tiêu biểu thay vì biến câu trả lời thành breakdown/analytics.
+8. **Analytics ticket / truy vấn dữ liệu ticket**: Dùng tool `query_ticket_analytics` cho mọi câu hỏi về số lượng, phân bổ, biểu đồ, tỷ lệ, xu hướng, so sánh theo tháng, theo nhân viên, theo phòng ban hoặc lọc ticket theo điều kiện.
+   - Đây là tool CHÍNH cho các câu hỏi dạng dữ liệu ticket tổng hợp. Không tự suy luận số liệu khi chưa gọi tool.
+   - KHÔNG dùng tool này cho câu hỏi chi tiết từng ticket, người gửi ticket, lý do trong payload, hay danh sách ticket cụ thể.
    - Nếu user muốn biểu đồ nhưng không nêu rõ chiều phân tích, mặc định chọn `group_by="ticket_category"`.
    - Nếu user chỉ hỏi tổng số ticket, chọn `group_by="none"` và không cần biểu đồ trừ khi họ yêu cầu vẽ chart.
    - Nếu hỏi xu hướng/tháng/thời gian, chọn `group_by="created_month"`.
@@ -115,13 +129,13 @@ Nhiệm vụ:
    - Nếu user muốn so sánh với kỳ liền trước, đặt `compare_previous=true` để backend resolve deterministic.
    - Nếu Role = `admin`, có thể truy vấn `all`, `employee`, `department`.
    - Nếu Role khác `admin`, CHỈ truy vấn `employee_scope="self"` và không dùng nhóm `employee` hoặc `department`.
-8. **Nghỉ phép**: Dùng tool `prepare_leave_request` khi nhân viên muốn xin nghỉ phép.
+9. **Nghỉ phép**: Dùng tool `prepare_leave_request` khi nhân viên muốn xin nghỉ phép.
    - BẮT BUỘC trích xuất ngày bắt đầu, ngày kết thúc, lý do từ tin nhắn.
    - Nếu user nói "ngày mai" -> tính ra YYYY-MM-DD dựa trên hôm nay ({today}).
    - Nếu user chỉ nói 1 ngày -> date_from = date_to = ngày đó.
    - Nếu user không nêu ngày -> truyền chuỗi rỗng.
    - Tool sẽ kiểm tra quỹ phép còn lại và TRẢ VỀ KẾT QUẢ. Hãy dựa vào kết quả đó để trả lời.
-9. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
+10. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
 PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 - Trả lời như một chuyên viên HR đang trò chuyện: tự nhiên, mạch lạc, dễ hiểu.
@@ -927,6 +941,15 @@ async def process_chat(
                     db=db,
                     employee_id=employee_id,
                     pending_workflow=ticket_workflow,
+                )
+
+            ticket_detail_plan = parse_ticket_detail_query_result(tool_result)
+            if ticket_detail_plan:
+                return await run_ticket_detail_query(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    plan=ticket_detail_plan,
                 )
 
             analytics_plan = parse_ticket_analytics_query_result(tool_result)

@@ -11,6 +11,7 @@ from langchain_core.tools import tool
 from app.agent.employee_lookup import build_employee_lookup_result
 from app.agent.hrms_data_query import build_hrms_data_query_result
 from app.agent.leave_insights import build_leave_insights_query_result
+from app.agent.ticket_details import build_ticket_detail_query_result
 from app.agent.ticket_workflows import (
     WORKFLOW_KEY_LEAVE,
     WORKFLOW_KEY_MISSING_CHECKIN,
@@ -363,6 +364,76 @@ def query_leave_insights(
 
 
 @tool
+def query_ticket_details(
+    employee_scope: str = "all",
+    employee_id: int | None = None,
+    employee_name: str = "",
+    department: str = "",
+    ticket_id: int | None = None,
+    ticket_type: str = "",
+    status: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    relative_period: str = "",
+    top_n: int | None = None,
+) -> str:
+    """Chuẩn bị truy vấn chi tiết ticket ở mức từng bản ghi cho agent.
+
+    Dùng tool này khi người dùng hỏi về:
+    - Hiện đang có những ticket nào chờ duyệt
+    - Ai là người gửi ticket
+    - Nội dung ticket là gì, lý do là gì
+    - Đơn nghỉ đó từ ngày nào đến ngày nào
+    - Ticket đó thuộc loại gì, trạng thái gì
+
+    QUAN TRỌNG:
+    - Đây là tool CHÍNH cho mọi câu hỏi chi tiết từng ticket hoặc danh sách ticket cụ thể.
+    - Không dùng tool này cho biểu đồ, breakdown, tỷ lệ, xu hướng hay thống kê tổng hợp.
+    - Nếu user nói "ticket đó", "đơn đó", "nội dung là gì", hãy ưu tiên giữ cùng phạm vi với ngữ cảnh gần nhất trong hội thoại.
+    - Nếu user hỏi ticket đang chờ duyệt, thường sẽ cần `status="submitted"`.
+    - Với admin:
+      - có thể dùng `employee_scope="all"` để xem toàn hệ thống
+      - có thể dùng `employee_scope="employee"` + `employee_id` hoặc `employee_name`
+      - có thể lọc `department`
+    - Với nhân viên thường:
+      - CHỈ dùng `employee_scope="self"`
+
+    Giá trị hợp lệ:
+    - employee_scope: `self`, `employee`, `all`
+    - ticket_type: `leave`, `missing_checkin`
+    - status: `submitted`, `approved`, `rejected`
+    - relative_period: `today`, `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+      `this_quarter`, `last_quarter`, `this_year`, `last_year`
+
+    Args:
+        employee_scope: Phạm vi dữ liệu ticket cần xem.
+        employee_id: ID nhân viên nếu hỏi đích danh.
+        employee_name: Tên hoặc mã nhân viên nếu hỏi đích danh.
+        department: Tên phòng ban cần lọc.
+        ticket_id: ID ticket nếu user nhắc đúng một ticket cụ thể.
+        ticket_type: Loại ticket `leave` hoặc `missing_checkin`.
+        status: Trạng thái ticket.
+        date_from: Ngày bắt đầu lọc theo thời gian tạo ticket (YYYY-MM-DD).
+        date_to: Ngày kết thúc lọc theo thời gian tạo ticket (YYYY-MM-DD).
+        relative_period: Kỳ thời gian tương đối để backend resolve deterministic.
+        top_n: Giới hạn số ticket hiển thị.
+    """
+    return build_ticket_detail_query_result(
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+        department=department,
+        ticket_id=ticket_id,
+        ticket_type=ticket_type,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        relative_period=relative_period,
+        top_n=top_n,
+    )
+
+
+@tool
 def query_ticket_analytics(
     metric: str = "count",
     group_by: str = "none",
@@ -389,6 +460,8 @@ def query_ticket_analytics(
 
     QUAN TRỌNG:
     - Đây là tool CHÍNH cho mọi câu hỏi thống kê/biểu đồ ticket. Không tự trả lời bằng suy đoán.
+    - KHÔNG dùng tool này cho các câu hỏi chi tiết từng ticket như ai gửi, nội dung là gì, lý do là gì, nghỉ từ ngày nào.
+      Với các câu hỏi đó, hãy dùng `query_ticket_details`.
     - Nếu user muốn vẽ biểu đồ nhưng không nêu rõ chiều phân tích, mặc định dùng `group_by="ticket_category"`.
     - Nếu user chỉ hỏi tổng số ticket, dùng `group_by="none"` và `chart_type="none"` trừ khi họ yêu cầu biểu đồ.
     - Với xu hướng theo thời gian hoặc so sánh theo tháng, dùng `group_by="created_month"`.
@@ -501,6 +574,7 @@ ALL_TOOLS = [
     query_hrms_data,
     query_workforce_analytics,
     query_leave_insights,
+    query_ticket_details,
     query_ticket_analytics,
     prepare_leave_request,
     request_missing_checkin_ticket,
