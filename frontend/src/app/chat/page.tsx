@@ -22,6 +22,8 @@ import ChatInput from "@/components/ChatInput";
 import TicketForm from "@/components/TicketForm";
 import TypingIndicator from "@/components/TypingIndicator";
 import MyTicketsPanel from "@/components/MyTicketsPanel";
+import { APP_NAME } from "@/lib/app-config";
+import { TICKET_STATUSES } from "@/lib/hrms-domain";
 
 interface Message {
     id: string;
@@ -30,10 +32,37 @@ interface Message {
     toolCall?: ToolCall | null;
 }
 
+const QUICK_PROMPTS = [
+    {
+        icon: "policy",
+        title: "Policy lookup",
+        description: "What is the holiday bonus policy?",
+    },
+    {
+        icon: "badge",
+        title: "Employee profile",
+        description: "Show me my contract details",
+    },
+    {
+        icon: "event_busy",
+        title: "Leave request",
+        description: "I want to create a leave request",
+    },
+    {
+        icon: "schedule",
+        title: "Attendance support",
+        description: "I forgot to check in yesterday",
+    },
+];
+
+const PINNED_SESSIONS_STORAGE_KEY_PREFIX = "chathrms_pinned_sessions";
+
 export default function ChatPage() {
     const { user, isAdmin, logout } = useAuth();
     const router = useRouter();
-    const chatShellWidthClass = "w-full max-w-[1400px]";
+    const chatShellWidthClass = "w-full max-w-[1180px]";
+    const messageColumnWidthClass = "w-full max-w-[920px]";
+    const collapsedSidebarWidthClass = "md:w-[72px]";
     const [messages, setMessages] = useState<Message[]>([]);
     const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [myTickets, setMyTickets] = useState<TicketResponse[]>([]);
@@ -45,8 +74,13 @@ export default function ChatPage() {
     const [ticketsLoading, setTicketsLoading] = useState(true);
     const [activeForm, setActiveForm] = useState<FormToolCall | null>(null);
     const [pendingAdminTickets, setPendingAdminTickets] = useState(0);
+    const [pinnedSessionIds, setPinnedSessionIds] = useState<string[]>([]);
+    const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messageIdRef = useRef(0);
+    const pinnedSessionsStorageKey = user
+        ? `${PINNED_SESSIONS_STORAGE_KEY_PREFIX}_${user.employee_code}`
+        : null;
 
     const createMessageId = () => {
         messageIdRef.current += 1;
@@ -61,17 +95,73 @@ export default function ChatPage() {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages, loading, activeForm]);
 
+    useEffect(() => {
+        if (!pinnedSessionsStorageKey) {
+            setPinnedSessionIds([]);
+            return;
+        }
+
+        try {
+            const storedValue = window.localStorage.getItem(pinnedSessionsStorageKey);
+            if (!storedValue) {
+                setPinnedSessionIds([]);
+                return;
+            }
+
+            const parsedValue = JSON.parse(storedValue);
+            setPinnedSessionIds(Array.isArray(parsedValue) ? parsedValue.filter((id) => typeof id === "string") : []);
+        } catch {
+            setPinnedSessionIds([]);
+        }
+    }, [pinnedSessionsStorageKey]);
+
+    useEffect(() => {
+        if (!pinnedSessionsStorageKey) {
+            return;
+        }
+
+        window.localStorage.setItem(pinnedSessionsStorageKey, JSON.stringify(pinnedSessionIds));
+    }, [pinnedSessionIds, pinnedSessionsStorageKey]);
+
+    useEffect(() => {
+        setPinnedSessionIds((currentPinnedIds) =>
+            currentPinnedIds.filter((id) => sessions.some((session) => session.id === id))
+        );
+    }, [sessions]);
+
+    useEffect(() => {
+        if (!openSessionMenuId) {
+            return;
+        }
+
+        const handlePointerDown = (event: MouseEvent) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest("[data-session-menu-root='true']")) {
+                return;
+            }
+            setOpenSessionMenuId(null);
+        };
+
+        document.addEventListener("mousedown", handlePointerDown);
+        return () => {
+            document.removeEventListener("mousedown", handlePointerDown);
+        };
+    }, [openSessionMenuId]);
+
     const loadSession = async (id: string) => {
         setConversationId(id);
         setSidebarOpen(false);
         setActiveForm(null);
+        setOpenSessionMenuId(null);
         try {
             const history = await getChatHistory(id);
-            setMessages(history.map(msg => ({
-                id: msg.id.toString(),
-                role: msg.role,
-                content: msg.content
-            })));
+            setMessages(
+                history.map((msg) => ({
+                    id: msg.id.toString(),
+                    role: msg.role,
+                    content: msg.content,
+                }))
+            );
         } catch (e) {
             console.error("Failed to load history", e);
         }
@@ -82,6 +172,7 @@ export default function ChatPage() {
         setMessages([]);
         setActiveForm(null);
         setSidebarOpen(false);
+        setOpenSessionMenuId(null);
     };
 
     const handleDeleteSession = async (sessionId: string) => {
@@ -93,6 +184,8 @@ export default function ChatPage() {
         try {
             await deleteChatSession(sessionId);
             setSessions((prev) => prev.filter((session) => session.id !== sessionId));
+            setPinnedSessionIds((prev) => prev.filter((id) => id !== sessionId));
+            setOpenSessionMenuId((prev) => (prev === sessionId ? null : prev));
 
             if (conversationId === sessionId) {
                 handleNewChat();
@@ -116,11 +209,22 @@ export default function ChatPage() {
         try {
             await deleteAllChatSessions();
             setSessions([]);
+            setPinnedSessionIds([]);
+            setOpenSessionMenuId(null);
             handleNewChat();
         } catch (err) {
             console.error("Failed to delete all sessions", err);
             window.alert(err instanceof Error ? err.message : "Cannot delete chat history");
         }
+    };
+
+    const handleTogglePinnedSession = (sessionId: string) => {
+        setPinnedSessionIds((currentPinnedIds) =>
+            currentPinnedIds.includes(sessionId)
+                ? currentPinnedIds.filter((id) => id !== sessionId)
+                : [sessionId, ...currentPinnedIds]
+        );
+        setOpenSessionMenuId(null);
     };
 
     const refreshMyTickets = async () => {
@@ -136,7 +240,6 @@ export default function ChatPage() {
     };
 
     useEffect(() => {
-        // Fetch chat sessions and ticket state when the user becomes available.
         if (user) {
             let active = true;
 
@@ -177,7 +280,7 @@ export default function ChatPage() {
                 const allTickets = await getAllTickets();
                 if (!active) return;
                 setPendingAdminTickets(
-                    allTickets.filter((ticket) => ticket.status === "submitted").length
+                    allTickets.filter((ticket) => ticket.status === TICKET_STATUSES.submitted).length
                 );
             } catch (err) {
                 console.error("Failed to load admin ticket notifications", err);
@@ -197,10 +300,7 @@ export default function ChatPage() {
 
     const addMessage = (role: "user" | "assistant", content: string, toolCall?: ToolCall | null) => {
         const id = createMessageId();
-        setMessages((prev) => [
-            ...prev,
-            { id, role, content, toolCall },
-        ]);
+        setMessages((prev) => [...prev, { id, role, content, toolCall }]);
         return id;
     };
 
@@ -224,10 +324,7 @@ export default function ChatPage() {
             }
         };
 
-        const applyAssistantResponse = (
-            res: ChatResponse,
-            assistantMessageId?: string | null
-        ) => {
+        const applyAssistantResponse = (res: ChatResponse, assistantMessageId?: string | null) => {
             syncConversationState(res.conversation_id);
 
             if (assistantMessageId) {
@@ -264,77 +361,161 @@ export default function ChatPage() {
     };
 
     const handleFormCancel = () => {
-        addMessage("assistant", "Tiếng Việt\n\nĐã hủy biểu mẫu. Bạn cần tôi giúp gì khác không?\n\nEnglish\n\nForm cancelled. How else can I help?");
+        addMessage(
+            "assistant",
+            activeForm?.cancel_message ||
+            "Tiếng Việt\n\nĐã hủy biểu mẫu. Bạn cần tôi giúp gì khác không?\n\nEnglish\n\nForm cancelled. How else can I help?"
+        );
         setActiveForm(null);
     };
 
     if (!user) return null;
 
+    const activeSession = sessions.find((session) => session.id === conversationId);
+    const currentConversationTitle =
+        activeSession?.title || (messages.length > 0 ? "Conversation" : "New chat");
+    const pinnedSessions = pinnedSessionIds
+        .map((sessionId) => sessions.find((session) => session.id === sessionId))
+        .filter((session): session is ChatSession => Boolean(session));
+    const orderedSessions = [
+        ...pinnedSessions,
+        ...sessions.filter((session) => !pinnedSessionIds.includes(session.id)),
+    ];
+
     return (
-        <div className="flex h-screen bg-surface overflow-hidden">
-            {/* Sidebar */}
-            <aside className={`fixed inset-y-0 left-0 z-50 bg-[#f9f9f9] border-r border-outline/20 transform transition-all duration-300 ease-in-out flex flex-col ${sidebarOpen ? "translate-x-0 w-[260px]" : "-translate-x-full w-[260px]"} ${desktopSidebarOpen ? "md:relative md:translate-x-0 md:w-[260px]" : "md:relative md:translate-x-0 md:w-[68px]"}`}>
-                <div className={`p-3 flex items-center h-14 ${desktopSidebarOpen ? 'justify-between' : 'justify-center'}`}>
-                    <div className={`flex items-center gap-2 ${desktopSidebarOpen ? 'px-2' : ''}`}>
-                        <div className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-white shadow-sm border border-outline/20">
-                            <span className="material-symbols-outlined text-[18px] text-on-surface">workspaces</span>
+        <div className="flex h-screen overflow-hidden bg-[#f5f5f2]">
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-outline/70 bg-[#fbfbf8] transition-all duration-300 ease-out ${sidebarOpen ? "translate-x-0 w-[280px]" : "-translate-x-full w-[280px]"
+                    } ${desktopSidebarOpen ? "md:relative md:translate-x-0 md:w-[280px]" : `md:relative md:translate-x-0 ${collapsedSidebarWidthClass}`}`}
+            >
+                <div
+                    className={`flex h-16 items-center border-b border-outline/60 ${desktopSidebarOpen ? "justify-between px-4" : "justify-center px-2"
+                        }`}
+                >
+                    {desktopSidebarOpen ? (
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                Workspace
+                            </p>
+                            <div className="mt-1 flex items-center gap-3">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-2xl border border-outline/70 bg-white text-on-surface shadow-sm">
+                                    <span className="material-symbols-outlined text-[18px]">workspaces</span>
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="truncate text-[15px] font-semibold tracking-tight text-on-surface">
+                                        {APP_NAME}
+                                    </p>
+                                    <p className="text-[12px] text-on-surface-variant">HR copilot</p>
+                                </div>
+                            </div>
                         </div>
-                        <span className={`font-semibold text-[15px] text-on-surface tracking-tight whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>ChatHRMS</span>
-                    </div>
-                    <div className={`flex items-center gap-1 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
-                        <button onClick={() => setSidebarOpen(false)} className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/5 transition-colors">
-                            <span className="material-symbols-outlined text-[20px] text-on-surface-variant">close</span>
+                    ) : (
+                        <button
+                            onClick={() => setDesktopSidebarOpen(true)}
+                            className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-outline/70 bg-white text-on-surface shadow-sm transition hover:bg-surface md:flex"
+                            title="Expand sidebar"
+                            aria-label="Expand sidebar"
+                        >
+                            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'wght' 300" }}>view_sidebar</span>
                         </button>
-                        <button onClick={() => setDesktopSidebarOpen(false)} className="hidden md:flex w-8 h-8 items-center justify-center rounded-lg hover:bg-black/5 transition-colors" title="Close sidebar">
-                            <span className="material-symbols-outlined text-[20px] text-on-surface-variant">side_navigation</span>
+                    )}
+
+                    <div className={`flex items-center gap-1 ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                        <button
+                            onClick={() => setSidebarOpen(false)}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:hidden"
+                            aria-label="Close sidebar"
+                        >
+                            <span className="material-symbols-outlined text-[19px]">close</span>
+                        </button>
+                        <button
+                            onClick={() => setDesktopSidebarOpen(false)}
+                            className="hidden h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:flex"
+                            title="Collapse sidebar"
+                        >
+                            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'wght' 300" }}>view_sidebar</span>
                         </button>
                     </div>
                 </div>
 
-                <div className={`flex-1 overflow-y-auto pb-4 flex flex-col gap-6 mt-2 ${desktopSidebarOpen ? 'px-3' : 'px-2'}`}>
-                    {/* Primary actions */}
-                    <div className="space-y-0.5">
+                <div
+                    className={`flex flex-1 flex-col gap-6 overflow-y-auto pb-4 pt-4 ${desktopSidebarOpen ? "px-4" : "px-2"
+                        }`}
+                >
+                    <div className={`space-y-2 ${!desktopSidebarOpen ? "items-center" : ""}`}>
+                        {desktopSidebarOpen && (
+                            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                Primary action
+                            </p>
+                        )}
                         <button
                             onClick={handleNewChat}
-                            className={`w-full flex items-center ${desktopSidebarOpen ? 'justify-between px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors group`}
+                            className={`flex items-center rounded-2xl bg-primary text-on-primary shadow-sm transition hover:opacity-95 ${desktopSidebarOpen ? "w-full justify-between px-4 py-3" : "mx-auto h-11 w-11 justify-center rounded-2xl"
+                                }`}
                             title={!desktopSidebarOpen ? "New chat" : undefined}
                         >
-                            <div className="flex items-center gap-2">
-                                <span className="material-symbols-outlined text-[18px] text-on-surface shrink-0">chat_add_on</span>
-                                <span className={`text-[14px] font-medium text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>New chat</span>
+                            <div className={`flex items-center ${desktopSidebarOpen ? "gap-2.5" : ""}`}>
+                                <span className="material-symbols-outlined text-[18px]">edit_square</span>
+                                <span className={`text-[14px] font-medium ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                                    New chat
+                                </span>
                             </div>
-                            <span className={`material-symbols-outlined text-[18px] text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>edit_square</span>
+                            {desktopSidebarOpen && (
+                                <span className="text-[12px] text-white/70">Start fresh</span>
+                            )}
                         </button>
+                    </div>
+
+                    <div className="space-y-2">
+                        {desktopSidebarOpen && (
+                            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                Workspace modules
+                            </p>
+                        )}
 
                         <button
-                            className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors`}
+                            className={`flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
+                                }`}
                             title={!desktopSidebarOpen ? "Search" : undefined}
                         >
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">search</span>
-                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Search</span>
+                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">search</span>
+                            <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>Search</span>
                         </button>
 
                         <button
                             onClick={() => setTicketsPanelOpen(true)}
-                            className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors`}
+                            className={`flex items-center rounded-2xl border transition ${ticketsPanelOpen
+                                ? "border-outline/80 bg-white text-on-surface shadow-sm"
+                                : "border-transparent text-on-surface hover:bg-black/[0.04]"
+                                } ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"}`}
                             title={!desktopSidebarOpen ? "My Tickets" : undefined}
                         >
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">confirmation_number</span>
-                            <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>My Tickets</span>
+                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                                confirmation_number
+                            </span>
+                            <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                                My Tickets
+                            </span>
                         </button>
 
                         {isAdmin && (
                             <button
                                 onClick={() => router.push("/admin")}
-                                className={`w-full flex items-center ${desktopSidebarOpen ? 'justify-between gap-2 px-3' : 'justify-center'} py-2 rounded-lg hover:bg-black/5 transition-colors relative`}
+                                className={`relative flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
+                                    }`}
                                 title={!desktopSidebarOpen ? "Admin Panel" : undefined}
                             >
-                                <div className={`flex items-center ${desktopSidebarOpen ? 'gap-2' : ''}`}>
-                                    <span className="material-symbols-outlined text-[18px] text-primary shrink-0">admin_panel_settings</span>
-                                    <span className={`text-[14px] text-on-surface whitespace-nowrap ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>Admin Panel</span>
-                                </div>
+                                <span className="material-symbols-outlined text-[18px] text-primary">
+                                    admin_panel_settings
+                                </span>
+                                <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                                    Admin Panel
+                                </span>
                                 {pendingAdminTickets > 0 && (
-                                    <span className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white font-bold shrink-0 ${!desktopSidebarOpen ? 'absolute top-1 right-1 h-[14px] min-w-[14px] text-[8px]' : ''}`}>
+                                    <span
+                                        className={`ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white ${!desktopSidebarOpen ? "absolute -right-1 top-0" : ""
+                                            }`}
+                                    >
                                         {pendingAdminTickets}
                                     </span>
                                 )}
@@ -342,170 +523,256 @@ export default function ChatPage() {
                         )}
                     </div>
 
-                    {/* Recents list */}
-                    <div className={`flex-1 flex flex-col ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
-                        <div className="px-3 py-2">
-                            <span className="text-xs font-semibold text-on-surface-variant/70">Recent</span>
+                    <div className={`flex min-h-0 flex-1 flex-col ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                        <div className="mb-2 flex items-center justify-between px-1">
+                            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                Recent chats
+                            </p>
+                            <button
+                                onClick={handleDeleteAllSessions}
+                                disabled={sessions.length === 0}
+                                className="text-[11px] font-medium text-on-surface-variant transition hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                Clear
+                            </button>
                         </div>
-                        <div className="space-y-0.5 relative">
-                            {sessions.map(s => (
-                                <div
-                                    key={s.id}
-                                    className={`group relative flex items-center gap-2 rounded-lg px-3 py-2 transition-colors cursor-pointer ${conversationId === s.id ? 'bg-[#ececec]' : 'hover:bg-[#ececec]'}`}
-                                    onClick={() => loadSession(s.id)}
-                                >
-                                    <span className={`min-w-0 flex-1 truncate text-[14px] ${conversationId === s.id ? 'font-medium text-on-surface' : 'text-on-surface'}`}>
-                                        {s.title || "New chat"}
-                                    </span>
 
-                                    <div className={`absolute right-1 px-1 bg-gradient-to-l from-[#ececec] via-[#ececec] to-transparent flex items-center justify-end pl-6 ${conversationId === s.id ? 'opacity-100 flex pointer-events-auto' : 'opacity-0 group-hover:opacity-100 group-hover:flex pointer-events-auto'}`}>
-                                        <button
-                                            onClick={(e) => { e.stopPropagation(); void handleDeleteSession(s.id); }}
-                                            className="flex h-7 w-7 items-center justify-center rounded-md text-on-surface-variant hover:text-error hover:bg-white transition-colors shadow-sm opacity-0 group-hover:opacity-100 shrink-0"
-                                            title="Delete"
+                        <div className="space-y-1">
+                            {orderedSessions.map((session) => {
+                                const isActive = conversationId === session.id;
+                                const isPinned = pinnedSessionIds.includes(session.id);
+                                const isMenuOpen = openSessionMenuId === session.id;
+
+                                return (
+                                    <div
+                                        key={session.id}
+                                        onClick={() => loadSession(session.id)}
+                                        className={`group relative cursor-pointer rounded-2xl px-3 py-2.5 transition ${isActive
+                                            ? "border border-outline/80 bg-white shadow-sm"
+                                            : "border border-transparent hover:bg-black/[0.04]"
+                                            }`}
+                                    >
+                                        <div
+                                            className="flex items-center gap-2"
+                                            data-session-menu-root="true"
                                         >
-                                            <span className="material-symbols-outlined text-[16px]">delete</span>
-                                        </button>
+                                            <div className="min-w-0 flex-1">
+                                                <p
+                                                    className={`truncate text-[13px] ${isActive ? "font-medium text-on-surface" : "text-on-surface"
+                                                        }`}
+                                                >
+                                                    {session.title || "New chat"}
+                                                </p>
+                                            </div>
+
+                                            <div className="relative shrink-0" data-session-menu-root="true">
+                                                <button
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        setOpenSessionMenuId((currentMenuId) =>
+                                                            currentMenuId === session.id ? null : session.id
+                                                        );
+                                                    }}
+                                                    className={`flex h-7 w-7 items-center justify-center rounded-lg text-on-surface-variant transition hover:bg-surface-container-low hover:text-on-surface ${isMenuOpen || isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                                                        }`}
+                                                    title="More"
+                                                    aria-haspopup="menu"
+                                                    aria-expanded={isMenuOpen}
+                                                >
+                                                    <span className="material-symbols-outlined text-[16px]">more_horiz</span>
+                                                </button>
+
+                                                {isMenuOpen && (
+                                                    <div className="absolute right-0 top-9 z-20 w-40 rounded-2xl border border-outline/70 bg-white p-1.5 shadow-[0_18px_36px_rgba(17,24,39,0.14)]">
+                                                        <button
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                handleTogglePinnedSession(session.id);
+                                                            }}
+                                                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-on-surface transition hover:bg-surface-container-low"
+                                                        >
+                                                            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
+                                                                {isPinned ? "keep_off" : "keep"}
+                                                            </span>
+                                                            <span>{isPinned ? "Unpin" : "Pin"}</span>
+                                                        </button>
+                                                        <button
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                void handleDeleteSession(session.id);
+                                                            }}
+                                                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-[#c13d62] transition hover:bg-[#fff1f5]"
+                                                        >
+                                                            <span className="material-symbols-outlined text-[16px] text-[#c13d62]">
+                                                                delete
+                                                            </span>
+                                                            <span>Delete</span>
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
+
                             {sessions.length === 0 && (
-                                <p className="text-xs px-3 text-on-surface-variant/50 mt-2">No conversations yet</p>
+                                <div className="rounded-2xl border border-dashed border-outline/80 px-3 py-4 text-[13px] text-on-surface-variant">
+                                    No conversations yet.
+                                </div>
                             )}
                         </div>
                     </div>
                 </div>
 
-                {/* Bottom Profile Area */}
-                <div className={`p-3 border-t border-outline/10 ${desktopSidebarOpen ? '' : 'px-2 flex justify-center'}`}>
+                <div className={`border-t border-outline/60 p-3 ${desktopSidebarOpen ? "" : "px-2"}`}>
                     <button
-                        onClick={() => { logout(); router.push("/"); }}
-                        className={`w-full flex items-center ${desktopSidebarOpen ? 'gap-3 px-2' : 'justify-center'} py-2 rounded-xl hover:bg-black/5 transition-colors`}
+                        onClick={() => {
+                            logout();
+                            router.push("/");
+                        }}
+                        className={`flex items-center rounded-2xl transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-2 py-2" : "mx-auto h-11 w-11 justify-center rounded-full"
+                            }`}
                         title={!desktopSidebarOpen ? "Sign out" : undefined}
                     >
-                        <div className="w-8 h-8 shrink-0 rounded-full bg-[#10a37f] flex items-center justify-center text-white font-semibold text-sm shadow-sm">
-                            {user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0f766e] text-sm font-semibold text-white shadow-sm">
+                            {user.full_name ? user.full_name.charAt(0).toUpperCase() : "U"}
                         </div>
-                        <div className={`flex flex-col items-start flex-1 min-w-0 ${!desktopSidebarOpen ? 'md:hidden' : ''}`}>
-                            <span className="text-[14px] font-medium text-on-surface truncate w-full text-left">{user.full_name}</span>
-                            <span className="text-[12px] text-on-surface-variant truncate w-full text-left">Sign out</span>
+                        <div className={`min-w-0 flex-1 ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
+                            <p className="truncate text-left text-[14px] font-medium text-on-surface">
+                                {user.full_name}
+                            </p>
+                            <p className="truncate text-left text-[12px] text-on-surface-variant">Sign out</p>
                         </div>
                     </button>
                 </div>
             </aside>
 
-            {/* Mobile Overlay */}
             {sidebarOpen && (
-                <div className="fixed inset-0 bg-black/20 z-40 md:hidden" onClick={() => setSidebarOpen(false)}></div>
+                <div
+                    className="fixed inset-0 z-40 bg-black/20 md:hidden"
+                    onClick={() => setSidebarOpen(false)}
+                />
             )}
 
-            {/* Main Content */}
-            <div className="flex-1 flex flex-col min-w-0 relative bg-surface">
-                {/* Header */}
-                <header className="absolute top-0 w-full z-30 bg-surface/90 backdrop-blur-md">
-                    <div className={`${chatShellWidthClass} mx-auto flex h-14 items-center justify-between px-4 md:px-6 xl:px-10`}>
-                        <div className="flex items-center gap-2">
-                            <button onClick={() => setSidebarOpen(true)} className="md:hidden w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface transition-colors">
+            <div
+                className={`relative flex min-w-0 flex-1 flex-col bg-[#f5f5f2] transition-[padding] duration-300 ${ticketsPanelOpen ? "xl:pr-[26rem]" : ""
+                    }`}
+            >
+                <header className="border-b border-outline/60 bg-[#f5f5f2]/95 backdrop-blur">
+                    <div className={`${chatShellWidthClass} mx-auto px-4 sm:px-6 lg:px-8`}>
+                        <div className="relative flex h-14 items-center">
+                            <button
+                                onClick={() => setSidebarOpen(true)}
+                                className="absolute left-0 flex h-9 w-9 items-center justify-center rounded-xl text-on-surface transition hover:bg-black/[0.04] md:hidden"
+                                aria-label="Open sidebar"
+                            >
                                 <span className="material-symbols-outlined text-[20px]">menu</span>
                             </button>
-                            {!desktopSidebarOpen && (
-                                <button onClick={() => setDesktopSidebarOpen(true)} className="hidden md:flex w-10 h-10 rounded-lg hover:bg-surface-container items-center justify-center text-on-surface transition-colors" title="Open sidebar">
-                                    <span className="material-symbols-outlined text-[20px]">side_navigation</span>
-                                </button>
-                            )}
-                            <h1 className="hidden md:flex text-[15px] font-semibold tracking-tight text-on-surface items-center gap-1.5 opacity-70">
-                                ChatHRMS <span className="material-symbols-outlined text-[16px]">expand_more</span>
-                            </h1>
-                        </div>
-                        <div className="flex items-center gap-2">
+
+                            <div className={`${messageColumnWidthClass} mx-auto min-w-0`}>
+                                <div className="min-w-0">
+                                    <p className="truncate text-[14px] font-semibold tracking-tight text-on-surface">
+                                        {currentConversationTitle}
+                                    </p>
+                                    <p className="text-[11px] uppercase tracking-[0.18em] text-on-surface-variant">
+                                        HR assistant workspace
+                                    </p>
+                                </div>
+                            </div>
+
                             <button
-                                onClick={handleDeleteAllSessions}
-                                disabled={sessions.length === 0}
-                                title="Clear History"
-                                className="w-9 h-9 md:hidden rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors disabled:opacity-30"
+                                onClick={handleNewChat}
+                                className="absolute right-0 inline-flex h-9 items-center rounded-full border border-outline/80 bg-white px-3 text-[12px] font-medium text-on-surface shadow-sm transition hover:bg-surface md:hidden"
                             >
-                                <span className="material-symbols-outlined text-[18px]">delete_sweep</span>
+                                New chat
                             </button>
                         </div>
                     </div>
                 </header>
 
-                {/* Messages Area */}
-                <main className="flex-1 w-full overflow-y-auto px-4 pt-20 pb-48 md:px-6 xl:px-10 scroll-smooth">
-                    <div className={`${chatShellWidthClass} mx-auto flex flex-col gap-6`}>
+                <main className="flex-1 overflow-y-auto px-4 pb-40 pt-6 sm:px-6 lg:px-8">
+                    <div className={`${chatShellWidthClass} mx-auto`}>
+                        <div className={`${messageColumnWidthClass} mx-auto flex flex-col gap-4`}>
+                            {messages.length === 0 && (
+                                <div className="animate-fade-in pt-6 sm:pt-10">
+                                    <div className="max-w-2xl">
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                            HR copilot
+                                        </p>
+                                        <h1 className="mt-3 text-[28px] font-semibold tracking-tight text-on-surface sm:text-[34px]">
+                                            Hello {user.full_name}, how can I help today?
+                                        </h1>
+                                        <p className="mt-3 text-[15px] leading-7 text-on-surface-variant">
+                                            Ask about policy, employee information, analytics, attendance, or start a ticket from one place.
+                                        </p>
+                                    </div>
 
-                        {messages.length === 0 && (
-                            <div className="mt-4 flex min-h-[30vh] flex-col items-center justify-center animate-fade-in">
-                                <h2 className="text-[28px] md:text-[32px] font-semibold text-on-surface mb-10 font-headline tracking-tight text-center">
-                                    Hello {user.full_name}, how can I help today?
-                                </h2>
-
-                                <div className="mt-auto grid w-full max-w-5xl grid-cols-1 gap-3 px-2 md:grid-cols-2 xl:grid-cols-4">
-                                    {[
-                                        { icon: "policy", title: "Policy Search", desc: "What is the holiday bonus policy?" },
-                                        { icon: "badge", title: "My Profile", desc: "Show me my contract details" },
-                                        { icon: "event_busy", title: "Request Leave", desc: "I want to create a leave request" },
-                                        { icon: "schedule", title: "Attendance", desc: "I forgot to check in yesterday" }
-                                    ].map((q) => (
-                                        <button
-                                            key={q.title}
-                                            onClick={() => handleSend(q.desc)}
-                                            className="bg-surface hover:bg-surface-container-low transition-colors flex flex-col items-start px-5 py-4 rounded-2xl active:scale-[0.98] text-left border border-outline shadow-sm group"
-                                        >
-                                            <div className="flex items-center gap-2 mb-1.5">
-                                                <span className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-primary transition-colors">{q.icon}</span>
-                                                <span className="text-[14px] font-semibold text-on-surface">{q.title}</span>
-                                            </div>
-                                            <span className="text-[13px] text-on-surface-variant leading-relaxed">{q.desc}</span>
-                                        </button>
-                                    ))}
+                                    <div className="mt-8 grid gap-3 md:grid-cols-2">
+                                        {QUICK_PROMPTS.map((prompt) => (
+                                            <button
+                                                key={prompt.title}
+                                                onClick={() => handleSend(prompt.description)}
+                                                className="rounded-2xl border border-outline/70 bg-white px-4 py-4 text-left shadow-sm transition hover:border-outline hover:bg-surface"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                                                        {prompt.icon}
+                                                    </span>
+                                                    <span className="text-[14px] font-medium text-on-surface">
+                                                        {prompt.title}
+                                                    </span>
+                                                </div>
+                                                <p className="mt-2 text-[13px] leading-6 text-on-surface-variant">
+                                                    {prompt.description}
+                                                </p>
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            )}
 
-                        {messages.map((msg, index) => (
-                            <ChatMessage
-                                key={msg.id || index}
-                                role={msg.role}
-                                content={msg.content}
-                                toolCall={msg.toolCall}
-                                isLastMessage={index === messages.length - 1}
-                                onConfirm={(accept) => handleSend(accept ? "Yes" : "No")}
-                            />
-                        ))}
-
-                        {activeForm && (
-                            <div className="animate-fade-in">
-                                <TicketForm
-                                    toolCall={activeForm}
-                                    onComplete={handleFormComplete}
-                                    onCancel={handleFormCancel}
+                            {messages.map((msg, index) => (
+                                <ChatMessage
+                                    key={msg.id || index}
+                                    role={msg.role}
+                                    content={msg.content}
+                                    toolCall={msg.toolCall}
+                                    isLastMessage={index === messages.length - 1}
+                                    onConfirm={(accept) => handleSend(accept ? "Yes" : "No")}
                                 />
-                            </div>
-                        )}
+                            ))}
 
-                        {loading && (
-                            <TypingIndicator />
-                        )}
-                        <div ref={messagesEndRef} />
+                            {activeForm && (
+                                <div className="animate-fade-in">
+                                    <TicketForm
+                                        toolCall={activeForm}
+                                        onComplete={handleFormComplete}
+                                        onCancel={handleFormCancel}
+                                    />
+                                </div>
+                            )}
+
+                            {loading && <TypingIndicator />}
+                            <div ref={messagesEndRef} />
+                        </div>
                     </div>
-                </main >
+                </main>
 
-                {/* Interactive Footer Section (Input Area) */}
-                < section className="pointer-events-none absolute bottom-0 left-0 z-40 flex w-full flex-col items-center bg-gradient-to-t from-surface via-surface to-transparent px-4 pb-6 pt-8 md:px-6 xl:px-10" >
-                    <div className={`${chatShellWidthClass} pointer-events-auto flex w-full flex-col items-center`}>
-                        <ChatInput
-                            onSend={handleSend}
-                            disabled={loading}
-                            placeholder="Ask ChatHRMS anything..."
-                        />
-                        <div className="text-center mt-3">
-                            <p className="text-[11px] text-on-surface-variant/80">
+                <section className="pointer-events-none absolute inset-x-0 bottom-0 z-20 border-t border-outline/50 bg-gradient-to-t from-[#f5f5f2] via-[#f5f5f2] to-transparent px-4 pb-4 pt-6 sm:px-6 lg:px-8">
+                    <div className={`${chatShellWidthClass} pointer-events-auto mx-auto`}>
+                        <div className={`${messageColumnWidthClass} mx-auto`}>
+                            <ChatInput
+                                onSend={handleSend}
+                                disabled={loading}
+                                placeholder={`Ask ${APP_NAME} anything...`}
+                            />
+                            <p className="mt-2 px-1 text-[11px] text-on-surface-variant">
                                 AI can make mistakes. Please verify important information.
                             </p>
                         </div>
                     </div>
-                </section >
+                </section>
 
                 <MyTicketsPanel
                     open={ticketsPanelOpen}
@@ -516,7 +783,7 @@ export default function ChatPage() {
                         void refreshMyTickets();
                     }}
                 />
-            </div >
-        </div >
+            </div>
+        </div>
     );
 }

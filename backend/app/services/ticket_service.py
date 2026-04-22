@@ -1,5 +1,6 @@
 """Ticket service: create and query tickets."""
 
+from datetime import date, timedelta
 from typing import Any, List, Optional, Sequence
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from app.models.schemas import (
     LeavePayload,
     MissingCheckinPayload,
     TicketORM,
+    TicketStatusEnum,
     TicketTypeEnum,
 )
 
@@ -36,6 +38,63 @@ TICKET_CATEGORY_METADATA = {
         "color": "#e11d48",
     },
 }
+
+
+def parse_leave_interval(payload: Optional[dict]) -> Optional[tuple[date, date]]:
+    """Parse a leave payload into a normalized inclusive date interval."""
+    safe_payload = payload or {}
+    date_from = safe_payload.get("date_from")
+    date_to = safe_payload.get("date_to")
+    if not isinstance(date_from, str) or not isinstance(date_to, str):
+        return None
+
+    try:
+        start_date = date.fromisoformat(date_from)
+        end_date = date.fromisoformat(date_to)
+    except ValueError:
+        return None
+
+    if end_date < start_date:
+        return None
+    return start_date, end_date
+
+
+def build_leave_date_set(
+    payload: Optional[dict],
+    *,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+) -> set[date]:
+    """Expand a leave interval into covered calendar dates within an optional filter window."""
+    interval = parse_leave_interval(payload)
+    if interval is None:
+        return set()
+
+    start_date, end_date = interval
+    if date_from is not None:
+        start_date = max(start_date, date_from)
+    if date_to is not None:
+        end_date = min(end_date, date_to)
+
+    if end_date < start_date:
+        return set()
+
+    return {
+        start_date + timedelta(days=offset)
+        for offset in range((end_date - start_date).days + 1)
+    }
+
+
+def leave_intervals_overlap(first_payload: Optional[dict], second_payload: Optional[dict]) -> bool:
+    """Check whether two leave payloads overlap on at least one calendar day."""
+    first_interval = parse_leave_interval(first_payload)
+    second_interval = parse_leave_interval(second_payload)
+    if first_interval is None or second_interval is None:
+        return False
+
+    first_start, first_end = first_interval
+    second_start, second_end = second_interval
+    return max(first_start, second_start) <= min(first_end, second_end)
 
 
 def validate_ticket_payload(ticket_type: str, payload: dict) -> dict:
@@ -115,7 +174,7 @@ async def create_ticket(
     ticket = TicketORM(
         employee_id=employee_id,
         ticket_type=ticket_type,
-        status="submitted",
+        status=TicketStatusEnum.submitted.value,
         payload=payload,
     )
     db.add(ticket)
@@ -152,6 +211,34 @@ async def get_ticket_by_id(db: AsyncSession, ticket_id: int) -> Optional[TicketO
     return result.scalar_one_or_none()
 
 
+async def get_overlapping_approved_leave_tickets(
+    db: AsyncSession,
+    ticket: TicketORM,
+) -> list[TicketORM]:
+    """Return approved leave tickets for the same employee that overlap the candidate."""
+    if ticket.ticket_type != TicketTypeEnum.leave.value:
+        return []
+
+    interval = parse_leave_interval(ticket.payload)
+    if interval is None:
+        return []
+
+    result = await db.execute(
+        select(TicketORM)
+        .where(TicketORM.employee_id == ticket.employee_id)
+        .where(TicketORM.ticket_type == TicketTypeEnum.leave.value)
+        .where(TicketORM.status == TicketStatusEnum.approved.value)
+        .where(TicketORM.id != ticket.id)
+        .order_by(TicketORM.created_at.asc(), TicketORM.id.asc())
+    )
+    approved_tickets = result.scalars().all()
+    return [
+        approved_ticket
+        for approved_ticket in approved_tickets
+        if leave_intervals_overlap(ticket.payload, approved_ticket.payload)
+    ]
+
+
 async def update_ticket_status(
     db: AsyncSession,
     ticket_id: int,
@@ -161,6 +248,18 @@ async def update_ticket_status(
     ticket = await get_ticket_by_id(db, ticket_id)
     if not ticket:
         return None
+
+    if (
+        status == TicketStatusEnum.approved.value
+        and ticket.ticket_type == TicketTypeEnum.leave.value
+    ):
+        overlapping_tickets = await get_overlapping_approved_leave_tickets(db, ticket)
+        if overlapping_tickets:
+            overlapping_ids = ", ".join(f"#{item.id}" for item in overlapping_tickets[:3])
+            raise ValueError(
+                "Cannot approve this leave request because it overlaps with "
+                f"existing approved leave ticket(s): {overlapping_ids}."
+            )
 
     ticket.status = status
     await db.flush()

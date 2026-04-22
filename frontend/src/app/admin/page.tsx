@@ -3,8 +3,10 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, deleteDocument, Employee, TicketResponse, EmployeeCreateRequest, TicketStatus, DocumentLibraryItem } from "@/lib/api";
-import { getTicketReason, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
+import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, deleteDocument, Employee, TicketResponse, EmployeeCreateRequest, DocumentLibraryItem } from "@/lib/api";
+import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, getUserRoleBadgeClasses, getUserRoleLabel, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
+import { formatTicketStatus, getTicketReason, getTicketStatusClasses, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
+import { APP_NAME } from "@/lib/app-config";
 
 function getEmployeeLabel(employeeId: number, employees: Employee[]) {
     const employee = employees.find((item) => item.id === employeeId);
@@ -34,10 +36,6 @@ function formatTicketCreatedAt(createdAt?: string | null) {
     });
 }
 
-function formatTicketStatus(status: TicketStatus) {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
 function createEmptyEmployeeForm(): EmployeeCreateRequest {
     return {
         employee_code: "",
@@ -45,7 +43,7 @@ function createEmptyEmployeeForm(): EmployeeCreateRequest {
         department: "",
         position: "",
         level: "",
-        role: "employee",
+        role: DEFAULT_EMPLOYEE_ROLE,
     };
 }
 
@@ -85,7 +83,7 @@ export default function AdminPage() {
                 setDocuments(docData);
                 seenSubmittedTicketIdsRef.current = new Set(
                     tkData
-                        .filter((ticket) => ticket.status === "submitted")
+                        .filter((ticket) => ticket.status === TICKET_STATUSES.submitted)
                         .map((ticket) => ticket.id)
                 );
                 didPrimeTicketSnapshotRef.current = true;
@@ -119,7 +117,7 @@ export default function AdminPage() {
                 const nextTickets = await getAllTickets();
                 if (!active) return;
 
-                const nextSubmittedTickets = nextTickets.filter((ticket) => ticket.status === "submitted");
+                const nextSubmittedTickets = nextTickets.filter((ticket) => ticket.status === TICKET_STATUSES.submitted);
                 const newTickets = nextSubmittedTickets.filter(
                     (ticket) => !seenSubmittedTicketIdsRef.current.has(ticket.id)
                 );
@@ -274,7 +272,7 @@ export default function AdminPage() {
         return `${(size / (1024 * 1024)).toFixed(1)} MB`;
     };
 
-    const handleTicketStatusChange = async (ticketId: number, status: Exclude<TicketStatus, "submitted">) => {
+    const handleTicketStatusChange = async (ticketId: number, status: ReviewableTicketStatus) => {
         setUpdatingTicketId(ticketId);
         try {
             const updatedTicket = await updateTicketStatus(ticketId, status);
@@ -289,7 +287,7 @@ export default function AdminPage() {
         }
     };
 
-    const pendingTicketCount = tickets.filter((ticket) => ticket.status === "submitted").length;
+    const pendingTicketCount = tickets.filter((ticket) => ticket.status === TICKET_STATUSES.submitted).length;
 
     if (!user || !isAdmin) return null;
 
@@ -327,7 +325,7 @@ export default function AdminPage() {
             <header className="fixed top-0 w-full z-40 bg-surface/90 backdrop-blur-md border-b border-outline h-16">
                 <div className="flex justify-between items-center px-6 h-full max-w-6xl mx-auto">
                     <div className="flex items-center gap-6">
-                        <span className="text-lg font-semibold tracking-tight text-on-surface">Alabaster HR</span>
+                        <span className="text-lg font-semibold tracking-tight text-on-surface">{APP_NAME}</span>
                         <nav className="hidden md:flex gap-6 items-center">
                             <span className="text-on-surface border-b-2 border-primary pb-1 font-medium text-sm mt-1">Dashboard</span>
                         </nav>
@@ -477,7 +475,7 @@ export default function AdminPage() {
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{emp.department || "-"}</td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{emp.position || "-"}</td>
                                                     <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${emp.role === "admin" ? "bg-primary/10 text-primary" : "bg-surface-container text-on-surface-variant"}`}>{emp.role}</span>
+                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${getUserRoleBadgeClasses(emp.role)}`}>{getUserRoleLabel(emp.role)}</span>
                                                     </td>
                                                     <td className="px-6 py-4 text-right whitespace-nowrap space-x-2 flex justify-end">
                                                         <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Edit">
@@ -520,23 +518,23 @@ export default function AdminPage() {
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{getTicketSummary(tk)}</td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px] min-w-[220px]">{getTicketReason(tk)}</td>
                                                     <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${tk.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : tk.status === 'rejected' ? 'bg-error text-on-error' : 'bg-surface-container text-on-surface-variant'}`}>
+                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${getTicketStatusClasses(tk.status)}`}>
                                                             {formatTicketStatus(tk.status)}
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatTicketCreatedAt(tk.created_at)}</td>
                                                     <td className="px-6 py-4">
-                                                        {tk.status === "submitted" ? (
+                                                        {tk.status === TICKET_STATUSES.submitted ? (
                                                             <div className="flex items-center gap-2">
                                                                 <button
-                                                                    onClick={() => handleTicketStatusChange(tk.id, "approved")}
+                                                                    onClick={() => handleTicketStatusChange(tk.id, TICKET_STATUSES.approved)}
                                                                     disabled={updatingTicketId === tk.id}
                                                                     className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
                                                                 >
                                                                     Approve
                                                                 </button>
                                                                 <button
-                                                                    onClick={() => handleTicketStatusChange(tk.id, "rejected")}
+                                                                    onClick={() => handleTicketStatusChange(tk.id, TICKET_STATUSES.rejected)}
                                                                     disabled={updatingTicketId === tk.id}
                                                                     className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
                                                                 >
@@ -654,9 +652,10 @@ export default function AdminPage() {
                                 </label>
                                 <label className="flex flex-col gap-1.5">
                                     <span className="text-[13px] font-semibold text-on-surface">System Role</span>
-                                    <select value={empForm.role} onChange={e => setEmpForm(p => ({ ...p, role: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
-                                        <option value="employee">Employee</option>
-                                        <option value="admin">Admin</option>
+                                    <select value={empForm.role} onChange={e => setEmpForm(p => ({ ...p, role: e.target.value as EmployeeCreateRequest["role"] }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                                        {EMPLOYEE_ROLE_OPTIONS.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
                                     </select>
                                 </label>
                             </div>

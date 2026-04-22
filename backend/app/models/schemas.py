@@ -112,7 +112,7 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     employee_code: str
     full_name: str
-    role: str
+    role: RoleEnum
 
 
 # --- Employee ---
@@ -126,7 +126,7 @@ class EmployeeResponse(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: str
+    role: RoleEnum
 
 class EmployeeCreateRequest(BaseModel):
     employee_code: str
@@ -135,7 +135,7 @@ class EmployeeCreateRequest(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: str = "employee"
+    role: RoleEnum = RoleEnum.employee
 
 class EmployeeUpdateRequest(BaseModel):
     employee_code: Optional[str] = None
@@ -144,7 +144,7 @@ class EmployeeUpdateRequest(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: Optional[str] = None
+    role: Optional[RoleEnum] = None
 
 
 class DocumentLibraryItemResponse(BaseModel):

@@ -7,8 +7,26 @@ from io import BytesIO
 from app.config import settings
 
 
+def ensure_minio_is_configured() -> None:
+    """Fail fast with a clear error when MinIO credentials are missing."""
+    missing = [
+        key
+        for key, value in (
+            ("MINIO_ENDPOINT", settings.MINIO_ENDPOINT),
+            ("MINIO_ACCESS_KEY", settings.MINIO_ACCESS_KEY),
+            ("MINIO_SECRET_KEY", settings.MINIO_SECRET_KEY),
+        )
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            "MinIO is not configured. Missing settings: " + ", ".join(missing)
+        )
+
+
 def get_minio_client() -> Minio:
     """Create a MinIO client instance."""
+    ensure_minio_is_configured()
     return Minio(
         settings.MINIO_ENDPOINT,
         access_key=settings.MINIO_ACCESS_KEY,

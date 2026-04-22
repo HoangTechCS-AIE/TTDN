@@ -1,7 +1,13 @@
 "use client";
 
 import { TicketResponse } from "@/lib/api";
-import { getTicketReason, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
+import {
+    formatTicketStatus,
+    getTicketReason,
+    getTicketStatusClasses,
+    getTicketSummary,
+    getTicketTypeLabel,
+} from "@/lib/tickets";
 
 interface MyTicketsPanelProps {
     open: boolean;
@@ -9,20 +15,6 @@ interface MyTicketsPanelProps {
     tickets: TicketResponse[];
     onClose: () => void;
     onRefresh: () => void;
-}
-
-function getStatusClasses(status: string) {
-    if (status === "approved") {
-        return "bg-emerald-100 text-emerald-800";
-    }
-    if (status === "rejected") {
-        return "bg-rose-100 text-rose-700";
-    }
-    return "bg-amber-100 text-amber-800";
-}
-
-function formatTicketStatus(status: string) {
-    return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export default function MyTicketsPanel({
@@ -42,10 +34,10 @@ export default function MyTicketsPanel({
             )}
 
             <aside
-                className={`fixed right-0 top-0 z-50 h-full w-full max-w-md transform border-l border-outline bg-surface shadow-2xl transition-transform duration-300 ${open ? "translate-x-0" : "translate-x-full"
+                className={`fixed right-0 top-0 z-50 h-full w-full max-w-md transform border-l border-outline/70 bg-[#fbfbf8] shadow-[0_18px_40px_rgba(17,24,39,0.12)] transition-transform duration-300 ${open ? "translate-x-0" : "translate-x-full"
                     }`}
             >
-                <div className="flex h-16 items-center justify-between border-b border-outline px-5">
+                <div className="flex h-16 items-center justify-between border-b border-outline/60 px-5">
                     <div>
                         <h2 className="text-base font-semibold text-on-surface">My Tickets</h2>
                         <p className="text-xs text-on-surface-variant">Track your requests</p>
@@ -53,13 +45,13 @@ export default function MyTicketsPanel({
                     <div className="flex items-center gap-2">
                         <button
                             onClick={onRefresh}
-                            className="rounded-full border border-outline px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container"
+                            className="rounded-full border border-outline/80 bg-white px-3 py-1.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface"
                         >
                             Refresh
                         </button>
                         <button
                             onClick={onClose}
-                            className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container"
+                            className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface"
                         >
                             <span className="material-symbols-outlined text-[20px]">close</span>
                         </button>
@@ -68,11 +60,11 @@ export default function MyTicketsPanel({
 
                 <div className="h-[calc(100%-4rem)] overflow-y-auto px-4 py-4">
                     {loading ? (
-                        <div className="rounded-2xl border border-outline bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
+                        <div className="rounded-3xl border border-outline/70 bg-white px-4 py-8 text-center text-sm text-on-surface-variant shadow-sm">
                             Loading tickets...
                         </div>
                     ) : tickets.length === 0 ? (
-                        <div className="rounded-2xl border border-outline bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant">
+                        <div className="rounded-3xl border border-outline/70 bg-white px-4 py-8 text-center text-sm text-on-surface-variant shadow-sm">
                             You have no tickets yet.
                         </div>
                     ) : (
@@ -80,7 +72,7 @@ export default function MyTicketsPanel({
                             {tickets.map((ticket) => (
                                 <div
                                     key={ticket.id}
-                                    className="rounded-2xl border border-outline bg-surface-container-lowest p-4 shadow-sm"
+                                    className="rounded-3xl border border-outline/70 bg-white p-4 shadow-sm"
                                 >
                                     <div className="mb-3 flex items-start justify-between gap-3">
                                         <div>
@@ -95,7 +87,7 @@ export default function MyTicketsPanel({
                                             </p>
                                         </div>
                                         <span
-                                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${getStatusClasses(ticket.status)}`}
+                                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${getTicketStatusClasses(ticket.status)}`}
                                         >
                                             {formatTicketStatus(ticket.status)}
                                         </span>

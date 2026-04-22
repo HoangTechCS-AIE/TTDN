@@ -32,20 +32,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    description="Chatbot quản trị nhân sự - HR Management System",
+    description=settings.APP_DESCRIPTION,
     version="0.1.0",
     lifespan=lifespan,
 )
 
-# CORS for Next.js frontend (cho phép truy cập từ mạng LAN)
+# CORS for frontend/web clients.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://10.22.4.231:3000",
-    ],
-    allow_origin_regex=r"^http://10\.\d+\.\d+\.\d+:\d+$",  # Mọi IP nội bộ 10.x.x.x
+    allow_origins=settings.CORS_ALLOW_ORIGINS,
+    allow_origin_regex=settings.CORS_ALLOW_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

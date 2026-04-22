@@ -73,7 +73,10 @@ async def change_ticket_status(
     db: AsyncSession = Depends(get_db),
 ):
     """Approve or reject a ticket (Admin only)."""
-    ticket = await update_ticket_status(db, ticket_id, request.status.value)
+    try:
+        ticket = await update_ticket_status(db, ticket_id, request.status.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return ticket

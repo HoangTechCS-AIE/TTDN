@@ -15,80 +15,76 @@ interface ChatMessageProps {
 }
 
 function parsePendingForm(content: string) {
-    const match = content.match(/\[\[PENDING_FORM:(leave|missing_checkin)\]\]/);
-    const sanitized = content.replace(/\[\[PENDING_FORM:(leave|missing_checkin)\]\]/g, "").trim();
-    return { sanitized, pendingFormType: match ? match[1] : null };
+    const pattern = /\[\[PENDING_TICKET:[A-Za-z0-9_\-=]+\]\]/g;
+    const match = content.match(pattern);
+    const sanitized = content.replace(pattern, "").trim();
+    return { sanitized, pendingFormType: match ? "pending" : null };
+}
+
+function extractSource(content: string) {
+    const sourceRegex = /(?:\n|^)(?:Source|Nguồn)\s*:\s*([^\n]+)$/i;
+    const sourceMatch = content.match(sourceRegex);
+
+    return {
+        source: sourceMatch ? sourceMatch[1].trim() : null,
+        content: content.replace(sourceRegex, "").trim(),
+    };
 }
 
 function parseBilingualContent(content: string) {
     const trimmed = content.trim();
-    // Bắt "Tiếng Việt", có thể có ** hoặc :, không nhất thiết có xuống dòng
-    const viHeading = /^(?:\*\*)?Tiếng\s*Việt(?:\*\*)?(?:\s*:|\n)?\s*/i;
+    const headingRegex =
+        /(?:^|\n+)\s*(?:\*\*)?\s*(Tiếng\s*Việt|Vietnamese|English)(?:\*\*)?\s*(?::)?\s*\n*/gi;
+    const matches = Array.from(trimmed.matchAll(headingRegex));
 
-    if (!viHeading.test(trimmed)) {
+    if (matches.length === 0) {
         return null;
     }
 
-    const withoutViHeading = trimmed.replace(viHeading, "");
+    let vietnamese = "";
+    let english = "";
 
-    // Bắt "English", có thể đứng ngay sau dấu chấm + khoảng trắng, có thể có ** hoặc :
-    // Bắt buộc phải có : hoặc \n ở sau chữ English để tránh vô tình cắt nhầm từ "English" trong câu bình thường.
-    const englishHeading = /(?:\n+|^|\s+)(?:\*\*)?English(?:\*\*)?(?:\s*:|\n)\s*/i;
-    const englishMatch = englishHeading.exec(withoutViHeading);
+    matches.forEach((match, index) => {
+        const label = match[1].toLowerCase();
+        const sectionStart = (match.index ?? 0) + match[0].length;
+        const sectionEnd =
+            index + 1 < matches.length ? matches[index + 1].index ?? trimmed.length : trimmed.length;
+        const sectionContent = trimmed.slice(sectionStart, sectionEnd).trim();
 
-    if (!englishMatch || englishMatch.index === undefined) {
-        let vietnameseOnly = withoutViHeading.trim();
-        if (!vietnameseOnly) {
-            return null;
+        if (!sectionContent) {
+            return;
         }
 
-        let source = null;
-        const sourceRegex = /(?:\n|^)(?:Source|Nguồn)\s*:\s*([^\n]+)$/i;
-        const sourceMatch = vietnameseOnly.match(sourceRegex);
-        if (sourceMatch) {
-            source = sourceMatch[1].trim();
-            vietnameseOnly = vietnameseOnly.replace(sourceRegex, "").trim();
+        if (label.includes("english")) {
+            english = sectionContent;
+            return;
         }
 
-        return {
-            vietnamese: vietnameseOnly,
-            english: "",
-            source
-        };
-    }
+        vietnamese = sectionContent;
+    });
 
-    let vietnamese = withoutViHeading.slice(0, englishMatch.index).trim();
-    let english = withoutViHeading
-        .slice(englishMatch.index + englishMatch[0].length)
-        .trim();
-
-    let source = null;
-    const sourceRegex = /(?:\n|^)(?:Source|Nguồn)\s*:\s*([^\n]+)$/i;
-
-    // Extract source from english first
-    const sourceMatchEn = english.match(sourceRegex);
-    if (sourceMatchEn) {
-        source = sourceMatchEn[1].trim();
-        english = english.replace(sourceRegex, "").trim();
-    } else {
-        // Fallback extract from vietnamese
-        const sourceMatchVi = vietnamese.match(sourceRegex);
-        if (sourceMatchVi) {
-            source = sourceMatchVi[1].trim();
-            vietnamese = vietnamese.replace(sourceRegex, "").trim();
-        }
-    }
-
-    if (!vietnamese) {
+    if (!english && !vietnamese) {
         return null;
     }
 
-    return { vietnamese, english, source };
+    const englishSection = extractSource(english);
+    const vietnameseSection = extractSource(vietnamese);
+
+    return {
+        english: englishSection.content,
+        vietnamese: vietnameseSection.content,
+        source: englishSection.source || vietnameseSection.source,
+    };
 }
 
-function MessageBody({ content }: { content: string }) {
+function MessageBody({ content, secondary = false }: { content: string; secondary?: boolean }) {
     return (
-        <div className="prose prose-zinc max-w-none text-[15px] leading-relaxed text-on-surface">
+        <div
+            className={`prose prose-zinc max-w-none text-[15px] leading-7 prose-headings:text-on-surface prose-p:my-3 prose-li:my-1 prose-strong:text-on-surface prose-code:text-[0.9em] ${secondary
+                ? "prose-p:text-on-surface-variant prose-li:text-on-surface-variant text-on-surface-variant"
+                : "prose-p:text-on-surface prose-li:text-on-surface text-on-surface"
+                }`}
+        >
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {content}
             </ReactMarkdown>
@@ -96,10 +92,24 @@ function MessageBody({ content }: { content: string }) {
     );
 }
 
-export default function ChatMessage({ role, content, toolCall, isLastMessage, onConfirm }: ChatMessageProps) {
+export default function ChatMessage({
+    role,
+    content,
+    toolCall,
+    isLastMessage,
+    onConfirm,
+}: ChatMessageProps) {
     const isUser = role === "user";
     const { sanitized, pendingFormType } = parsePendingForm(content);
     const bilingualContent = !isUser ? parseBilingualContent(sanitized) : null;
+    const hasEnglishPrimary = Boolean(bilingualContent?.english);
+    const hasVietnameseSupplement = Boolean(bilingualContent?.vietnamese && bilingualContent?.english);
+    const primaryContent = bilingualContent
+        ? hasEnglishPrimary
+            ? bilingualContent.english
+            : bilingualContent.vietnamese
+        : sanitized;
+    const [showVietnamese, setShowVietnamese] = useState(false);
     const [copied, setCopied] = useState(false);
     const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
 
@@ -108,121 +118,111 @@ export default function ChatMessage({ role, content, toolCall, isLastMessage, on
             await navigator.clipboard.writeText(sanitized);
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
-        } catch { /* ignore */ }
+        } catch {
+            // Ignore clipboard failures in unsupported contexts.
+        }
     };
 
     if (isUser) {
         return (
-            <div className="flex justify-end animate-fade-in w-full mb-6">
-                <div className="max-w-[82%] xl:max-w-[56rem] rounded-2xl bg-primary px-5 py-3.5 shadow-sm text-on-primary">
-                    <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{sanitized}</p>
+            <div className="flex w-full justify-end animate-fade-in">
+                <div className="max-w-[82%] rounded-2xl bg-primary px-4 py-3 text-on-primary shadow-sm sm:max-w-[40rem]">
+                    <p className="whitespace-pre-wrap text-[14px] leading-7 sm:text-[15px]">{sanitized}</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="mb-8 w-full animate-fade-in flex px-2 sm:px-0 group">
-            <div className="flex w-full gap-3 sm:gap-4 max-w-5xl">
-                {/* Assistant Avatar */}
-                <div className="flex-shrink-0 mt-1">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20">
-                        <span className="material-symbols-outlined text-[18px] text-primary">smart_toy</span>
-                    </div>
+        <div className="group w-full animate-fade-in">
+            <div className="max-w-[54rem]">
+                <div className="rounded-3xl border border-outline/70 bg-white px-5 py-4 shadow-[0_10px_28px_rgba(17,24,39,0.04)] sm:px-6 sm:py-5">
+                    <MessageBody content={primaryContent} />
+
+                    {hasVietnameseSupplement && showVietnamese && (
+                        <div className="mt-5 border-t border-outline/60 pt-4">
+                            <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                                Vietnamese
+                            </div>
+                            <MessageBody content={bilingualContent!.vietnamese} secondary />
+                        </div>
+                    )}
+
+                    {toolCall?.type === "chart" && (
+                        <div className="mt-5 border-t border-outline/60 pt-4">
+                            <InlinePieChart toolCall={toolCall} />
+                        </div>
+                    )}
+
+                    {isLastMessage && pendingFormType && onConfirm && (
+                        <div className="mt-5 flex flex-wrap gap-2 border-t border-outline/60 pt-4">
+                            <button
+                                onClick={() => onConfirm(true)}
+                                className="inline-flex h-10 min-w-[112px] items-center justify-center rounded-xl bg-primary px-4 text-[13px] font-medium text-on-primary transition hover:opacity-90"
+                            >
+                                Yes
+                            </button>
+                            <button
+                                onClick={() => onConfirm(false)}
+                                className="inline-flex h-10 min-w-[112px] items-center justify-center rounded-xl border border-outline bg-surface px-4 text-[13px] font-medium text-on-surface transition hover:bg-surface-container-low"
+                            >
+                                No
+                            </button>
+                        </div>
+                    )}
+
+                    {(hasVietnameseSupplement || bilingualContent?.source) && (
+                        <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px] text-on-surface-variant">
+                            {hasVietnameseSupplement && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowVietnamese((value) => !value)}
+                                    className="inline-flex items-center rounded-full border border-outline/80 px-2.5 py-1 font-medium transition hover:bg-surface-container-low"
+                                    aria-expanded={showVietnamese}
+                                >
+                                    {showVietnamese ? "Hide VIE" : "Show VIE"}
+                                </button>
+                            )}
+
+                            {bilingualContent?.source && (
+                                <span className="truncate rounded-full bg-surface-container-low px-2.5 py-1">
+                                    Source: {bilingualContent.source}
+                                </span>
+                            )}
+                        </div>
+                    )}
                 </div>
 
-                <div className="flex flex-col gap-1.5 flex-grow min-w-0">
-                    <div className="ml-1 inline-flex items-center gap-2">
-                        <span className="text-[13px] font-bold text-on-surface capitalize tracking-wide">ChatHRMS</span>
-                    </div>
-
-                    {/* Main Bubble */}
-                    <div className="rounded-[20px] rounded-tl-sm bg-surface-container-low p-4 sm:p-5 shadow-sm border border-outline-variant/60 flex flex-col gap-4">
-
-                        {bilingualContent ? (
-                            <div className="flex flex-col gap-4">
-                                {/* Vietnamese Block */}
-                                <div className="flex flex-col gap-2.5 p-4 rounded-xl bg-surface border border-outline-variant/50 shadow-sm">
-                                    <div className="inline-flex items-center gap-1.5">
-                                        <span className="text-[12px] font-semibold tracking-wider uppercase text-on-surface-variant">Vietnamese</span>
-                                    </div>
-                                    <MessageBody content={bilingualContent.vietnamese} />
-                                </div>
-
-                                {/* English Block */}
-                                {bilingualContent.english && (
-                                    <div className="flex flex-col gap-2.5 p-4 rounded-xl bg-surface border border-outline-variant/50 shadow-sm">
-                                        <div className="inline-flex items-center gap-1.5">
-                                            <span className="text-[12px] font-semibold tracking-wider uppercase text-on-surface-variant">English</span>
-                                        </div>
-                                        <MessageBody content={bilingualContent.english} />
-                                    </div>
-                                )}
-
-                                {/* Source citation if present */}
-                                {bilingualContent.source && (
-                                    <div className="mt-1 flex items-center gap-2 text-[13px] text-on-surface-variant px-1">
-                                        <span className="material-symbols-outlined text-[16px]">menu_book</span>
-                                        <span>Source: <span className="font-medium truncate">{bilingualContent.source}</span></span>
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <MessageBody content={sanitized} />
-                        )}
-
-                        {/* Charts / External Attachments */}
-                        {!isUser && toolCall?.type === "chart" && (
-                            <div className="mt-2 p-4 rounded-xl bg-surface border border-outline-variant/50 shadow-sm">
-                                <InlinePieChart toolCall={toolCall} />
-                            </div>
-                        )}
-
-                        {/* Interactive Forms / CTA */}
-                        {isLastMessage && pendingFormType && onConfirm && (
-                            <div className="mt-3 pt-4 border-t border-outline-variant/50 flex flex-wrap gap-2.5">
-                                <button
-                                    onClick={() => onConfirm(true)}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 text-[13px] font-semibold text-on-primary transition-all hover:bg-primary/90 active:scale-95 shadow-sm min-w-[120px] h-10"
-                                >
-                                    <span className="material-symbols-outlined text-[18px]">check</span>
-                                    Yes
-                                </button>
-                                <button
-                                    onClick={() => onConfirm(false)}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-surface px-5 py-2 text-[13px] font-semibold text-on-surface transition-all hover:bg-surface-variant active:scale-95 border border-outline-variant min-w-[120px] h-10"
-                                >
-                                    <span className="material-symbols-outlined text-[18px]">close</span>
-                                    No
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Action Toolbar */}
-                    <div className="flex items-center gap-0.5 mt-1 ml-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                        <button
-                            onClick={handleCopy}
-                            className="flex items-center gap-1 px-2 py-1 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors text-[12px]"
-                            title={copied ? "Copied!" : "Copy"}
-                        >
-                            <span className="material-symbols-outlined text-[16px]">{copied ? "check" : "content_copy"}</span>
-                        </button>
-                        <button
-                            onClick={() => setFeedback(f => f === "up" ? null : "up")}
-                            className={`flex items-center px-2 py-1 rounded-lg transition-colors text-[12px] ${feedback === "up" ? "text-primary bg-primary/10" : "text-on-surface-variant hover:bg-surface-container"}`}
-                            title="Helpful"
-                        >
-                            <span className="material-symbols-outlined text-[16px]">thumb_up</span>
-                        </button>
-                        <button
-                            onClick={() => setFeedback(f => f === "down" ? null : "down")}
-                            className={`flex items-center px-2 py-1 rounded-lg transition-colors text-[12px] ${feedback === "down" ? "text-error bg-error/10" : "text-on-surface-variant hover:bg-surface-container"}`}
-                            title="Not accurate"
-                        >
-                            <span className="material-symbols-outlined text-[16px]">thumb_down</span>
-                        </button>
-                    </div>
+                <div className="mt-1.5 flex items-center gap-1 pl-1 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100">
+                    <button
+                        onClick={handleCopy}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low"
+                        title={copied ? "Copied" : "Copy"}
+                    >
+                        <span className="material-symbols-outlined text-[15px]">
+                            {copied ? "check" : "content_copy"}
+                        </span>
+                    </button>
+                    <button
+                        onClick={() => setFeedback((value) => (value === "up" ? null : "up"))}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${feedback === "up"
+                            ? "bg-primary/10 text-primary"
+                            : "text-on-surface-variant hover:bg-surface-container-low"
+                            }`}
+                        title="Helpful"
+                    >
+                        <span className="material-symbols-outlined text-[15px]">thumb_up</span>
+                    </button>
+                    <button
+                        onClick={() => setFeedback((value) => (value === "down" ? null : "down"))}
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${feedback === "down"
+                            ? "bg-error/10 text-error"
+                            : "text-on-surface-variant hover:bg-surface-container-low"
+                            }`}
+                        title="Not accurate"
+                    >
+                        <span className="material-symbols-outlined text-[15px]">thumb_down</span>
+                    </button>
                 </div>
             </div>
         </div>

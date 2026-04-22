@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
+import { APP_DESCRIPTION, APP_TITLE } from "@/lib/app-config";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -9,8 +10,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Sovereign HR — Enterprise Portal",
-  description: "Internal HR assistant and policy retrieval system.",
+  title: APP_TITLE,
+  description: APP_DESCRIPTION,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

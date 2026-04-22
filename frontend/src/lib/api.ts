@@ -2,7 +2,39 @@
  * API client for ChatHRMS backend.
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import type {
+  ReviewableTicketStatus,
+  TicketStatus,
+  TicketType,
+  UserRole,
+} from "./hrms-domain";
+
+const DEFAULT_API_PORT = "8000";
+const DEFAULT_API_PROTOCOL = "http";
+
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function getApiBase(): string {
+  const explicitBase = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (explicitBase) {
+    return trimTrailingSlash(explicitBase);
+  }
+
+  const configuredPort =
+    process.env.NEXT_PUBLIC_API_PORT?.trim() || DEFAULT_API_PORT;
+
+  if (typeof window !== "undefined") {
+    const configuredProtocol =
+      process.env.NEXT_PUBLIC_API_PROTOCOL?.trim() ||
+      window.location.protocol.replace(":", "") ||
+      DEFAULT_API_PROTOCOL;
+    return `${configuredProtocol}://${window.location.hostname}:${configuredPort}`;
+  }
+
+  return `${DEFAULT_API_PROTOCOL}://127.0.0.1:${configuredPort}`;
+}
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -22,7 +54,7 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${endpoint}`, {
+  const res = await fetch(`${getApiBase()}${endpoint}`, {
     ...options,
     headers,
   });
@@ -41,7 +73,7 @@ export interface LoginResponse {
   token_type: string;
   employee_code: string;
   full_name: string;
-  role: string;
+  role: UserRole;
 }
 
 export async function login(employee_code: string): Promise<LoginResponse> {
@@ -74,7 +106,12 @@ export interface ChatResponse {
 
 export interface FormToolCall {
   type: "form";
-  form_type: string;
+  form_type: TicketType;
+  title?: string;
+  description?: string;
+  submit_label?: string;
+  success_message?: string;
+  cancel_message?: string;
   fields: Record<string, FormField>;
 }
 
@@ -83,6 +120,7 @@ export interface FormField {
   type: string;
   required: boolean;
   options?: { value: string; label: string }[];
+  default?: string;
 }
 
 export interface ChartSeriesItem {
@@ -94,8 +132,11 @@ export interface ChartSeriesItem {
 
 export interface ChartToolCall {
   type: "chart";
-  chart_type: "pie";
+  chart_type: "pie" | "bar" | "line";
   title: string;
+  description?: string;
+  x_axis_label?: string;
+  y_axis_label?: string;
   series: ChartSeriesItem[];
 }
 
@@ -112,7 +153,7 @@ export async function sendMessage(message: string, conversation_id?: string, fil
     formData.append("file", file);
   }
 
-  const res = await fetch(`${API_BASE}/api/chat`, {
+  const res = await fetch(`${getApiBase()}/api/chat`, {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
@@ -160,20 +201,17 @@ export async function getChatHistory(sessionId: string): Promise<ChatMessageHist
   return request<ChatMessageHistory[]>(`/api/chat/history/${sessionId}`);
 }
 
-// ── Tickets ───────────────────────────────────────────
-export type TicketStatus = "submitted" | "approved" | "rejected";
-
 export interface TicketResponse {
   id: number;
   employee_id: number;
-  ticket_type: string;
+  ticket_type: TicketType;
   status: TicketStatus;
   payload: Record<string, string>;
   created_at: string;
 }
 
 export async function submitTicket(
-  ticket_type: string,
+  ticket_type: TicketType,
   payload: Record<string, string>
 ): Promise<TicketResponse> {
   return request<TicketResponse>("/api/tickets/", {
@@ -192,7 +230,7 @@ export async function getAllTickets(): Promise<TicketResponse[]> {
 
 export async function updateTicketStatus(
   ticketId: number,
-  status: Exclude<TicketStatus, "submitted">
+  status: ReviewableTicketStatus
 ): Promise<TicketResponse> {
   return request<TicketResponse>(`/api/tickets/${ticketId}/status`, {
     method: "PATCH",
@@ -209,7 +247,7 @@ export interface Employee {
   position: string;
   level: string;
   base_salary: number;
-  role: string;
+  role: UserRole;
 }
 
 export async function getEmployees(): Promise<Employee[]> {
@@ -242,7 +280,7 @@ export interface EmployeeCreateRequest {
   position?: string;
   level?: string;
   base_salary?: number;
-  role?: string;
+  role?: UserRole;
 }
 
 export async function createEmployee(data: EmployeeCreateRequest): Promise<Employee> {
@@ -270,7 +308,7 @@ export async function uploadDocument(file: File): Promise<{ message: string; chu
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch(`${API_BASE}/api/admin/upload`, {
+  const res = await fetch(`${getApiBase()}/api/admin/upload`, {
     method: "POST",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
