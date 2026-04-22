@@ -9,6 +9,7 @@ These tools are called by the LLM via Function Calling to:
 from langchain_core.tools import tool
 
 from app.agent.employee_lookup import build_employee_lookup_result
+from app.agent.hrms_data_query import build_hrms_data_query_result
 from app.agent.leave_insights import build_leave_insights_query_result
 from app.agent.ticket_workflows import (
     WORKFLOW_KEY_LEAVE,
@@ -17,6 +18,7 @@ from app.agent.ticket_workflows import (
 )
 from app.agent.ticket_analytics import build_ticket_analytics_query_result
 from app.agent.workforce_analytics import build_workforce_analytics_query_result
+from app.services.hrms_data_service import describe_hrms_schema
 from app.services.rag_service import search_policies
 
 
@@ -78,6 +80,134 @@ def lookup_employee_info(
         employee_scope=employee_scope,
         employee_id=employee_id,
         employee_name=employee_name,
+    )
+
+
+@tool
+def inspect_hrms_schema(
+    topic: str = "",
+    tables: str = "",
+    columns: str = "",
+) -> str:
+    """Tra cứu schema DB HRMS và ý nghĩa business của từng field.
+
+    Dùng tool này khi:
+    - Chưa chắc bảng/cột nào đang biểu diễn đúng khái niệm user hỏi.
+    - User hỏi hệ thống có bao nhiêu bảng, bao nhiêu trường, field đó dùng để làm gì.
+    - Cần map khái niệm business như "đã nghỉ rồi", "đang chờ duyệt nghỉ", "còn phép", "thiếu chấm công"
+      sang field DB thật.
+
+    Ví dụ:
+    - "đã nghỉ rồi" -> thường xem `leave_balance.used_days > 0`
+    - "đang chờ duyệt nghỉ" -> `tickets.ticket_type='leave'` + `tickets.status='submitted'`
+    - "còn phép" -> `leave_balance.total_days - leave_balance.used_days`
+
+    Args:
+        topic: Khái niệm business hoặc câu hỏi ngắn cần map sang field DB.
+        tables: Danh sách bảng, phân tách bởi dấu phẩy nếu đã biết phạm vi.
+        columns: Danh sách cột, phân tách bởi dấu phẩy nếu muốn xem chi tiết.
+    """
+    return describe_hrms_schema(
+        topic=topic,
+        tables=tables,
+        columns=columns,
+    )
+
+
+@tool
+def query_hrms_data(
+    dataset: str = "leave_balance",
+    metric: str = "row_count",
+    group_by: str = "none",
+    answer_style: str = "auto",
+    chart_type: str = "auto",
+    employee_scope: str = "all",
+    employee_id: int | None = None,
+    employee_name: str = "",
+    department: str = "",
+    role: str = "",
+    status: str = "",
+    leave_type: str = "",
+    year: int | None = None,
+    date_from: str = "",
+    date_to: str = "",
+    relative_period: str = "",
+    only_nonzero: bool = False,
+    top_n: int | None = None,
+) -> str:
+    """Chuẩn bị truy vấn dữ liệu HRMS linh hoạt dựa trên field thực tế trong DB.
+
+    Dùng tool này khi:
+    - Câu hỏi dữ liệu không khớp hoàn toàn với các tool analytics sẵn có.
+    - Cần liệt kê những nhân viên/nhóm dữ liệu thỏa một điều kiện field cụ thể.
+    - Cần trả lời dựa trên field DB như `used_days`, `status`, `leave_type`, `department`, `role`.
+    - Cần vẽ biểu đồ trực tiếp từ dữ liệu vừa truy vấn.
+
+    QUAN TRỌNG:
+    - Nếu chưa chắc field nào đúng, hãy gọi `inspect_hrms_schema` trước.
+    - "đã nghỉ rồi" thường map thành:
+      `dataset="leave_balance"`, `metric="used_days"`, `group_by="employee"`, `answer_style="list"`, `only_nonzero=true`
+    - "đang chờ nghỉ/đang chờ duyệt nghỉ" thường map thành:
+      `dataset="leave_tickets"`, `metric="row_count"`, `status="submitted"`
+    - "đã duyệt nghỉ bao nhiêu ngày" thường map thành:
+      `dataset="leave_tickets"`, `metric="leave_days"`, `status="approved"`
+    - Nếu user muốn danh sách tên người, ưu tiên `answer_style="list"`.
+    - Chart hiện chỉ hỗ trợ `pie`, `bar`, `line`.
+      - `bar`: so sánh theo nhân viên hoặc phòng ban
+      - `pie`: phân bổ theo trạng thái/nhóm nhỏ
+      - `line`: xu hướng theo năm/thời gian
+
+    Giá trị hợp lệ:
+    - dataset: `employees`, `leave_balance`, `leave_tickets`
+    - metric: `row_count`, `used_days`, `remaining_days`, `total_days`, `leave_days`
+    - group_by: `none`, `employee`, `department`, `role`, `status`, `leave_type`, `year`
+    - answer_style: `auto`, `summary`, `list`
+    - chart_type: `auto`, `none`, `pie`, `bar`, `line`
+    - employee_scope: `self`, `employee`, `all`
+    - status: `submitted`, `approved`, `rejected`
+    - leave_type: `paid`, `unpaid`
+    - relative_period: `today`, `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+      `this_quarter`, `last_quarter`, `this_year`, `last_year`
+
+    Args:
+        dataset: Bộ dữ liệu cần đọc.
+        metric: Chỉ số cần tính.
+        group_by: Chiều gom nhóm.
+        answer_style: Kiểu trả lời mong muốn.
+        chart_type: Kiểu biểu đồ mong muốn hoặc `auto`.
+        employee_scope: Phạm vi dữ liệu nhân viên.
+        employee_id: ID nhân viên nếu hỏi đích danh một người.
+        employee_name: Tên hoặc mã nhân viên nếu hỏi đích danh.
+        department: Tên phòng ban cần lọc.
+        role: Role nhân viên cần lọc.
+        status: Trạng thái ticket cần lọc.
+        leave_type: Loại nghỉ phép `paid` hoặc `unpaid`.
+        year: Năm quỹ phép nếu dùng `leave_balance`.
+        date_from: Ngày bắt đầu lọc (YYYY-MM-DD).
+        date_to: Ngày kết thúc lọc (YYYY-MM-DD).
+        relative_period: Kỳ thời gian tương đối để backend resolve deterministic.
+        only_nonzero: Chỉ giữ lại các nhóm có giá trị > 0.
+        top_n: Giới hạn số nhóm hiển thị lớn nhất.
+    """
+    return build_hrms_data_query_result(
+        dataset=dataset,
+        metric=metric,
+        group_by=group_by,
+        answer_style=answer_style,
+        chart_type=chart_type,
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+        department=department,
+        role=role,
+        status=status,
+        leave_type=leave_type,
+        year=year,
+        date_from=date_from,
+        date_to=date_to,
+        relative_period=relative_period,
+        only_nonzero=only_nonzero,
+        top_n=top_n,
     )
 
 
@@ -367,6 +497,8 @@ def request_missing_checkin_ticket(reason: str) -> str:
 ALL_TOOLS = [
     search_hr_policy,
     lookup_employee_info,
+    inspect_hrms_schema,
+    query_hrms_data,
     query_workforce_analytics,
     query_leave_insights,
     query_ticket_analytics,

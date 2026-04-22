@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, deleteDocument, Employee, TicketResponse, EmployeeCreateRequest, DocumentLibraryItem } from "@/lib/api";
-import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, getUserRoleBadgeClasses, getUserRoleLabel, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
+import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, getUserRoleBadgeClasses, getUserRoleLabel, isAdminRole, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
 import { formatTicketStatus, getTicketReason, getTicketStatusClasses, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
 import { APP_NAME } from "@/lib/app-config";
 
@@ -69,6 +69,7 @@ export default function AdminPage() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingEmpId, setEditingEmpId] = useState<number | null>(null);
     const [empForm, setEmpForm] = useState<EmployeeCreateRequest>(createEmptyEmployeeForm());
+    const adminCount = employees.filter((employee) => isAdminRole(employee.role)).length;
 
     useEffect(() => {
         if (!user) { router.push("/"); return; }
@@ -216,11 +217,26 @@ export default function AdminPage() {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (id: number) => {
+    const getDeleteBlockReason = (employee: Employee): string | null => {
+        if (employee.employee_code === user?.employee_code) {
+            return "You cannot delete your own account.";
+        }
+        if (isAdminRole(employee.role) && adminCount <= 1) {
+            return "At least one admin account must remain.";
+        }
+        return null;
+    };
+
+    const handleDelete = async (employee: Employee) => {
+        const blockedReason = getDeleteBlockReason(employee);
+        if (blockedReason) {
+            alert(blockedReason);
+            return;
+        }
         if (!confirm("Are you sure you want to delete this employee?")) return;
         try {
-            await deleteEmployee(id);
-            setEmployees(prev => prev.filter(e => e.id !== id));
+            await deleteEmployee(employee.id);
+            setEmployees(prev => prev.filter(e => e.id !== employee.id));
         } catch (err: unknown) {
             alert(err instanceof Error ? err.message : "Error deleting");
         }
@@ -481,7 +497,12 @@ export default function AdminPage() {
                                                         <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Edit">
                                                             <span className="material-symbols-outlined text-[18px]">edit</span>
                                                         </button>
-                                                        <button onClick={() => handleDelete(emp.id)} className="text-on-surface-variant hover:text-error transition-colors p-1" title="Delete">
+                                                        <button
+                                                            onClick={() => handleDelete(emp)}
+                                                            disabled={Boolean(getDeleteBlockReason(emp))}
+                                                            className={`p-1 transition-colors ${getDeleteBlockReason(emp) ? "cursor-not-allowed text-on-surface-variant/40" : "text-on-surface-variant hover:text-error"}`}
+                                                            title={getDeleteBlockReason(emp) ?? "Delete"}
+                                                        >
                                                             <span className="material-symbols-outlined text-[18px]">delete</span>
                                                         </button>
                                                     </td>

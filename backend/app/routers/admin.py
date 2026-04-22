@@ -4,7 +4,7 @@ import logging
 from typing import List
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.database import get_db
@@ -20,6 +20,7 @@ from app.models.schemas import (
     LeaveBalanceORM,
     LoginRequest,
     LoginResponse,
+    RoleEnum,
     TicketORM,
 )
 from app.auth.middleware import get_current_user, require_admin, create_access_token
@@ -29,6 +30,15 @@ from app.storage.minio_client import upload_file as minio_upload
 
 router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
+
+
+async def _count_admin_accounts(db: AsyncSession) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(EmployeeORM)
+        .where(EmployeeORM.role == RoleEnum.admin.value)
+    )
+    return int(result.scalar_one())
 
 
 # ── Auth ──────────────────────────────────────────────────
@@ -85,11 +95,20 @@ async def update_employee(
     emp = result.scalar_one_or_none()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
-        
+
     update_data = request.model_dump(exclude_unset=True)
+    next_role = update_data.get("role", emp.role)
+    if emp.role == RoleEnum.admin.value and next_role != RoleEnum.admin.value:
+        admin_count = await _count_admin_accounts(db)
+        if admin_count <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="At least one admin account must remain.",
+            )
+
     for key, value in update_data.items():
         setattr(emp, key, value)
-    
+
     await db.commit()
     await db.refresh(emp)
     return emp
@@ -104,6 +123,20 @@ async def delete_employee(
     emp = result.scalar_one_or_none()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
+
+    if emp.id == current_user.id:
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot delete your own account.",
+        )
+
+    if emp.role == RoleEnum.admin.value:
+        admin_count = await _count_admin_accounts(db)
+        if admin_count <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="At least one admin account must remain.",
+            )
 
     session_ids_result = await db.execute(
         select(ChatSessionORM.id).where(ChatSessionORM.employee_id == emp_id)

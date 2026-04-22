@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.agent.employee_lookup import parse_employee_lookup_result
+from app.agent.hrms_data_query import parse_hrms_data_query_result
 from app.agent.intents import (
     is_confirmation_message,
     is_contract_intent,
@@ -47,6 +48,7 @@ from app.services.hr_service import (
     get_leave_balance_record,
     resolve_employee_reference,
 )
+from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
 from app.services.rag_service import search_policies
 from app.services.ticket_analytics_service import run_ticket_analytics_query
@@ -64,7 +66,31 @@ Nhiệm vụ:
    - Nếu Role = `admin`, có thể tra cứu chính mình hoặc một nhân viên cụ thể bằng `employee_id` hoặc `employee_name`.
    - Nếu Role khác `admin`, CHỈ tra cứu `employee_scope="self"`.
    - Không dùng tool này cho câu hỏi tổng hợp như bao nhiêu nhân viên, ai nghỉ nhiều nhất, biểu đồ, thống kê hàng loạt.
-3. **Analytics nhân sự / workforce analytics**: Dùng tool `query_workforce_analytics` cho các câu hỏi về số lượng nhân viên, headcount theo phòng ban, ai đang nghỉ nhiều nhất, tổng số ngày nghỉ đã duyệt, hoặc biểu đồ nhân sự ngoài phạm vi đếm ticket.
+3. **Schema DB / hiểu field dữ liệu**: Dùng tool `inspect_hrms_schema` khi cần biết hệ thống có bảng/cột nào, một field dùng để làm gì, hoặc một khái niệm business map sang field nào.
+   - Dùng tool này khi user hỏi kiểu: "DB có những field nào", "field nào thể hiện đã nghỉ rồi", "status đơn nghỉ nằm ở đâu", "còn phép tính từ cột nào".
+   - Nếu chưa chắc field nào đúng cho câu hỏi dữ liệu nội bộ, hãy gọi tool này trước rồi mới gọi tool dữ liệu.
+   - Ví dụ quan trọng:
+     - "đã nghỉ rồi" thường map sang `leave_balance.used_days > 0`
+     - "đang chờ duyệt nghỉ" thường map sang `tickets.ticket_type='leave'` + `tickets.status='submitted'`
+     - "còn phép" = `leave_balance.total_days - leave_balance.used_days`
+4. **Truy vấn dữ liệu HRMS linh hoạt**: Dùng tool `query_hrms_data` cho các câu hỏi dữ liệu nghiệp vụ không khớp hoàn toàn với các tool analytics chuyên biệt, hoặc khi cần dựa trực tiếp vào field DB thật.
+   - Nếu chưa chắc field nào đúng, gọi `inspect_hrms_schema` trước.
+   - Khi user hỏi "hiện tại đã có những nhân viên nào nghỉ rồi", ưu tiên:
+     - `dataset="leave_balance"`
+     - `metric="used_days"`
+     - `group_by="employee"`
+     - `answer_style="list"`
+     - `only_nonzero=true`
+   - Khi user hỏi trạng thái đơn nghỉ submitted/approved/rejected, ưu tiên:
+     - `dataset="leave_tickets"`
+     - `metric="row_count"`
+     - `group_by="status"` hoặc `group_by="employee"` tùy câu hỏi
+   - Khi user muốn biểu đồ:
+     - so sánh theo nhân viên/phòng ban -> ưu tiên `bar`
+     - phân bổ theo trạng thái/nhóm nhỏ -> ưu tiên `pie`
+     - xu hướng theo thời gian/năm -> ưu tiên `line`
+   - Chart hiện chỉ hỗ trợ `pie`, `bar`, `line`.
+5. **Analytics nhân sự / workforce analytics**: Dùng tool `query_workforce_analytics` cho các câu hỏi về số lượng nhân viên, headcount theo phòng ban, ai đang nghỉ nhiều nhất, tổng số ngày nghỉ đã duyệt, hoặc biểu đồ nhân sự ngoài phạm vi đếm ticket.
    - Dùng `metric="employee_count"` cho headcount.
    - Dùng `metric="leave_days"` cho câu hỏi ai nghỉ nhiều nhất hoặc phân bổ ngày nghỉ.
    - Không dùng tool này để giải thích lý do vì sao một nhân viên nghỉ nhiều; khi đó hãy dùng `query_leave_insights`.
@@ -73,14 +99,14 @@ Nhiệm vụ:
    - Nếu user nói các mốc thời gian tương đối như hôm nay, tuần này, tháng này, tháng trước, quý này, năm nay..., ưu tiên điền `relative_period`.
    - Nếu Role = `admin`, có thể truy vấn `all`, `employee`, `department`.
    - Nếu Role khác `admin`, CHỈ truy vấn `employee_scope="self"` và không dùng nhóm `employee` hoặc `department`.
-4. **Leave insights / phân tích nghỉ phép chuyên biệt**: Dùng tool `query_leave_insights` cho các câu hỏi admin như:
+6. **Leave insights / phân tích nghỉ phép chuyên biệt**: Dùng tool `query_leave_insights` cho các câu hỏi admin như:
    - Vẽ biểu đồ so sánh mức độ nghỉ giữa các nhân viên.
    - So sánh mức độ nghỉ giữa từng người trong một kỳ cụ thể.
    - Giải thích vì sao một nhân viên nghỉ nhiều bằng cách tổng hợp lý do từ phần `reason` trong các đơn nghỉ.
    - Với biểu đồ so sánh, dùng `analysis_type="comparison_chart"`.
    - Với giải thích lý do, dùng `analysis_type="reason_summary"` và phải chỉ rõ `employee_id` hoặc `employee_name`.
    - Nếu user hỏi "tại sao nghỉ nhiều", mặc định ưu tiên `status="approved"` trừ khi họ nói rõ trạng thái khác.
-5. **Analytics ticket / truy vấn dữ liệu ticket**: Dùng tool `query_ticket_analytics` cho mọi câu hỏi về số lượng, phân bổ, biểu đồ, tỷ lệ, xu hướng, so sánh theo tháng, theo nhân viên, theo phòng ban hoặc lọc ticket theo điều kiện.
+7. **Analytics ticket / truy vấn dữ liệu ticket**: Dùng tool `query_ticket_analytics` cho mọi câu hỏi về số lượng, phân bổ, biểu đồ, tỷ lệ, xu hướng, so sánh theo tháng, theo nhân viên, theo phòng ban hoặc lọc ticket theo điều kiện.
    - Đây là tool CHÍNH cho các câu hỏi dạng dữ liệu ticket. Không tự suy luận số liệu khi chưa gọi tool.
    - Nếu user muốn biểu đồ nhưng không nêu rõ chiều phân tích, mặc định chọn `group_by="ticket_category"`.
    - Nếu user chỉ hỏi tổng số ticket, chọn `group_by="none"` và không cần biểu đồ trừ khi họ yêu cầu vẽ chart.
@@ -89,13 +115,13 @@ Nhiệm vụ:
    - Nếu user muốn so sánh với kỳ liền trước, đặt `compare_previous=true` để backend resolve deterministic.
    - Nếu Role = `admin`, có thể truy vấn `all`, `employee`, `department`.
    - Nếu Role khác `admin`, CHỈ truy vấn `employee_scope="self"` và không dùng nhóm `employee` hoặc `department`.
-6. **Nghỉ phép**: Dùng tool `prepare_leave_request` khi nhân viên muốn xin nghỉ phép.
+8. **Nghỉ phép**: Dùng tool `prepare_leave_request` khi nhân viên muốn xin nghỉ phép.
    - BẮT BUỘC trích xuất ngày bắt đầu, ngày kết thúc, lý do từ tin nhắn.
    - Nếu user nói "ngày mai" -> tính ra YYYY-MM-DD dựa trên hôm nay ({today}).
    - Nếu user chỉ nói 1 ngày -> date_from = date_to = ngày đó.
    - Nếu user không nêu ngày -> truyền chuỗi rỗng.
    - Tool sẽ kiểm tra quỹ phép còn lại và TRẢ VỀ KẾT QUẢ. Hãy dựa vào kết quả đó để trả lời.
-7. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
+9. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
 PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 - Trả lời như một chuyên viên HR đang trò chuyện: tự nhiên, mạch lạc, dễ hiểu.
@@ -228,6 +254,11 @@ async def invoke_llm_text(llm: ChatOpenAI, messages: list) -> str:
     return extract_text_content(response.content)
 
 
+def is_llm_fallback_timeout(exc: Exception) -> bool:
+    """Return True when a fallback LLM call hit the local timeout."""
+    return isinstance(exc, TimeoutError)
+
+
 async def translate_to_english(llm: ChatOpenAI, content: str) -> Optional[str]:
     """Translate a single-language answer into English."""
     try:
@@ -238,8 +269,14 @@ async def translate_to_english(llm: ChatOpenAI, content: str) -> Optional[str]:
                 HumanMessage(content=content),
             ],
         )
-    except Exception:
-        logger.exception("English translation fallback failed")
+    except Exception as exc:
+        if is_llm_fallback_timeout(exc):
+            logger.warning(
+                "English translation fallback timed out after %ss",
+                LLM_FALLBACK_TIMEOUT_SECONDS,
+            )
+        else:
+            logger.exception("English translation fallback failed")
         return None
 
     return translated.strip() or None
@@ -269,7 +306,18 @@ async def format_bilingual_response(llm: ChatOpenAI, content: str) -> str:
         if not formatted_text:
             raise ValueError("Formatter returned empty content")
         return formatted_text
-    except Exception:
+    except Exception as exc:
+        if is_llm_fallback_timeout(exc):
+            logger.warning(
+                "Bilingual formatter timed out after %ss; skipping translation retry",
+                LLM_FALLBACK_TIMEOUT_SECONDS,
+            )
+            return render_bilingual_message(
+                normalized_content,
+                "English translation is temporarily unavailable.",
+            )
+
+        logger.exception("Bilingual formatter fallback failed")
         english_translation = await translate_to_english(llm, normalized_content)
         if english_translation:
             return render_bilingual_message(
@@ -907,6 +955,15 @@ async def process_chat(
                     requester_employee_id=employee_id,
                     requester_role=role,
                     plan=leave_insights_plan,
+                )
+
+            hrms_data_query_plan = parse_hrms_data_query_result(tool_result)
+            if hrms_data_query_plan:
+                return await run_hrms_data_query(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    plan=hrms_data_query_plan,
                 )
 
             employee_lookup_plan = parse_employee_lookup_result(tool_result)
