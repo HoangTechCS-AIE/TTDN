@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import re
+from datetime import date as date_type
 from typing import Optional
 
 from langchain_openai import ChatOpenAI
@@ -10,39 +11,100 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.agent.employee_lookup import parse_employee_lookup_result
 from app.agent.intents import (
     is_confirmation_message,
     is_contract_intent,
     is_decline_message,
     is_employee_info_intent,
-    is_leave_intent,
-    is_missing_checkin_intent,
     is_salary_intent,
-    is_ticket_chart_intent,
     normalize_confirmation_text,
 )
+from app.agent.leave_insights import parse_leave_insights_query_result
+from app.agent.ticket_analytics import parse_ticket_analytics_query_result
+from app.agent.workforce_analytics import parse_workforce_analytics_query_result
+from app.agent.ticket_forms import (
+    build_form_tool_call,
+    get_form_copy,
+)
+from app.agent.ticket_workflows import (
+    WORKFLOW_KEY_LEAVE,
+    WORKFLOW_KEY_MISSING_CHECKIN,
+    PendingTicketWorkflow,
+    encode_pending_ticket_workflow,
+    extract_pending_ticket_workflow,
+    find_rule_based_ticket_workflow,
+    get_ticket_workflow_definition,
+    merge_ticket_workflow_defaults,
+    parse_ticket_workflow_result,
+    resolve_leave_reason,
+    strip_pending_ticket_marker,
+)
 from app.agent.tools import ALL_TOOLS
-from app.services.hr_service import get_employee_info_text
+from app.models.schemas import RoleEnum
+from app.services.hr_service import (
+    get_employee_info_text,
+    get_leave_balance_record,
+    resolve_employee_reference,
+)
+from app.services.leave_insights_service import run_leave_insights_query
 from app.services.rag_service import search_policies
-from app.services.ticket_service import build_ticket_type_chart_data, get_all_tickets
+from app.services.ticket_analytics_service import run_ticket_analytics_query
+from app.services.workforce_analytics_service import run_workforce_analytics_query
 
 logger = logging.getLogger(__name__)
 MAX_TOOL_CALL_ROUNDS = 4
 
 SYSTEM_PROMPT = """Bạn là ChatHRMS — trợ lý nhân sự thông minh của công ty.
+Hôm nay là {today}.
 
 Nhiệm vụ:
 1. **Chính sách**: Dùng tool `search_hr_policy` khi nhân viên hỏi quy chế/chính sách. Trích dẫn nguồn `[Nguồn: Tên_tài_liệu]` ở cuối.
-2. **Thông tin cá nhân**: Dùng tool `lookup_employee_info` khi nhân viên hỏi về hồ sơ CỦA CHÍNH HỌ.
-3. **Nghỉ phép**: Dùng tool `request_leave_ticket` khi muốn xin nghỉ.
-4. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
+2. **Thông tin nhân sự chi tiết**: Dùng tool `lookup_employee_info` khi cần xem hồ sơ, phòng ban, chức vụ, cấp bậc, phép năm còn lại hoặc chấm công gần đây của một người cụ thể.
+   - Nếu Role = `admin`, có thể tra cứu chính mình hoặc một nhân viên cụ thể bằng `employee_id` hoặc `employee_name`.
+   - Nếu Role khác `admin`, CHỈ tra cứu `employee_scope="self"`.
+   - Không dùng tool này cho câu hỏi tổng hợp như bao nhiêu nhân viên, ai nghỉ nhiều nhất, biểu đồ, thống kê hàng loạt.
+3. **Analytics nhân sự / workforce analytics**: Dùng tool `query_workforce_analytics` cho các câu hỏi về số lượng nhân viên, headcount theo phòng ban, ai đang nghỉ nhiều nhất, tổng số ngày nghỉ đã duyệt, hoặc biểu đồ nhân sự ngoài phạm vi đếm ticket.
+   - Dùng `metric="employee_count"` cho headcount.
+   - Dùng `metric="leave_days"` cho câu hỏi ai nghỉ nhiều nhất hoặc phân bổ ngày nghỉ.
+   - Không dùng tool này để giải thích lý do vì sao một nhân viên nghỉ nhiều; khi đó hãy dùng `query_leave_insights`.
+   - Nếu user hỏi "ai nghỉ nhiều nhất", mặc định chọn `group_by="employee"`.
+   - Nếu user hỏi theo phòng ban, chọn `group_by="department"`.
+   - Nếu user nói các mốc thời gian tương đối như hôm nay, tuần này, tháng này, tháng trước, quý này, năm nay..., ưu tiên điền `relative_period`.
+   - Nếu Role = `admin`, có thể truy vấn `all`, `employee`, `department`.
+   - Nếu Role khác `admin`, CHỈ truy vấn `employee_scope="self"` và không dùng nhóm `employee` hoặc `department`.
+4. **Leave insights / phân tích nghỉ phép chuyên biệt**: Dùng tool `query_leave_insights` cho các câu hỏi admin như:
+   - Vẽ biểu đồ so sánh mức độ nghỉ giữa các nhân viên.
+   - So sánh mức độ nghỉ giữa từng người trong một kỳ cụ thể.
+   - Giải thích vì sao một nhân viên nghỉ nhiều bằng cách tổng hợp lý do từ phần `reason` trong các đơn nghỉ.
+   - Với biểu đồ so sánh, dùng `analysis_type="comparison_chart"`.
+   - Với giải thích lý do, dùng `analysis_type="reason_summary"` và phải chỉ rõ `employee_id` hoặc `employee_name`.
+   - Nếu user hỏi "tại sao nghỉ nhiều", mặc định ưu tiên `status="approved"` trừ khi họ nói rõ trạng thái khác.
+5. **Analytics ticket / truy vấn dữ liệu ticket**: Dùng tool `query_ticket_analytics` cho mọi câu hỏi về số lượng, phân bổ, biểu đồ, tỷ lệ, xu hướng, so sánh theo tháng, theo nhân viên, theo phòng ban hoặc lọc ticket theo điều kiện.
+   - Đây là tool CHÍNH cho các câu hỏi dạng dữ liệu ticket. Không tự suy luận số liệu khi chưa gọi tool.
+   - Nếu user muốn biểu đồ nhưng không nêu rõ chiều phân tích, mặc định chọn `group_by="ticket_category"`.
+   - Nếu user chỉ hỏi tổng số ticket, chọn `group_by="none"` và không cần biểu đồ trừ khi họ yêu cầu vẽ chart.
+   - Nếu hỏi xu hướng/tháng/thời gian, chọn `group_by="created_month"`.
+   - Nếu user nói các mốc thời gian tương đối như hôm nay, hôm qua, tuần này, tuần trước, tháng này, tháng trước, quý này, năm nay..., ưu tiên điền `relative_period` thay vì tự đổi ra ngày cụ thể.
+   - Nếu user muốn so sánh với kỳ liền trước, đặt `compare_previous=true` để backend resolve deterministic.
+   - Nếu Role = `admin`, có thể truy vấn `all`, `employee`, `department`.
+   - Nếu Role khác `admin`, CHỈ truy vấn `employee_scope="self"` và không dùng nhóm `employee` hoặc `department`.
+6. **Nghỉ phép**: Dùng tool `prepare_leave_request` khi nhân viên muốn xin nghỉ phép.
+   - BẮT BUỘC trích xuất ngày bắt đầu, ngày kết thúc, lý do từ tin nhắn.
+   - Nếu user nói "ngày mai" -> tính ra YYYY-MM-DD dựa trên hôm nay ({today}).
+   - Nếu user chỉ nói 1 ngày -> date_from = date_to = ngày đó.
+   - Nếu user không nêu ngày -> truyền chuỗi rỗng.
+   - Tool sẽ kiểm tra quỹ phép còn lại và TRẢ VỀ KẾT QUẢ. Hãy dựa vào kết quả đó để trả lời.
+7. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
 PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 - Trả lời như một chuyên viên HR đang trò chuyện: tự nhiên, mạch lạc, dễ hiểu.
 - TỔNG HỢP thông tin thành câu văn liền mạch thay vì liệt kê từng gạch đầu dòng. Chỉ dùng bullet khi thực sự cần so sánh hoặc liệt kê >= 3 mục song song.
 - Ngắn gọn: tối đa 4-6 câu cho mỗi ngôn ngữ. Nói thẳng vào trọng tâm câu hỏi.
+- Trả lời trực tiếp như đang nắm rõ chính sách và quy trình nội bộ. KHÔNG nhắc tới việc bạn vừa tra cứu, tìm thấy tài liệu, dùng tool, hay "theo tài liệu mình tìm thấy".
 - KHÔNG lặp ý, KHÔNG chép nguyên văn tài liệu, KHÔNG mở đầu bằng "Theo tài liệu..." hay "Dựa trên quy chế...".
 - Nếu không tìm thấy thông tin, nói rõ thay vì bịa.
+- Nếu chính sách chưa nêu rõ một chi tiết, hãy nói gọn kiểu "Hiện chưa có thông tin chi tiết về phần này" hoặc "Phần này cần HR/C&B xác nhận thêm", nhưng vẫn giữ giọng chắc chắn và tự nhiên.
 - KHÔNG tiết lộ thông tin nhân viên khác nếu người hỏi không phải Admin.
 
 ĐỘ CHÍNH XÁC VỚI TÀI LIỆU (QUAN TRỌNG):
@@ -72,8 +134,10 @@ RETRIEVAL_SUMMARY_PROMPT = """Bạn là trợ lý HR tổng hợp câu trả l�
 Yêu cầu:
 - Chỉ dùng thông tin có trong đoạn trích.
 - Tổng hợp thành 2-4 câu văn tự nhiên, mạch lạc — như đang giải thích cho đồng nghiệp.
+- Trả lời trực tiếp như một chatbot HR đã nắm rõ thông tin. KHÔNG nhắc tới "dữ liệu tra cứu", "đoạn trích", "tài liệu mình tìm thấy", "nguồn tôi thấy", "I found", hay quá trình tìm kiếm.
 - KHÔNG liệt kê gạch đầu dòng trừ khi có >= 3 mục cần so sánh song song.
-- Giữ tên nguồn ở cuối. Không chép nguyên văn.
+- Nếu một chi tiết chưa được nêu rõ, hãy nói ngắn gọn kiểu "Hiện chưa có thông tin chi tiết về phần này" hoặc "Phần này cần HR/C&B xác nhận thêm". KHÔNG kể quá trình tra cứu.
+- Nếu cần giữ nguồn, chỉ đặt gọn ở cuối theo dạng `[Nguồn: ...]`. Không chép nguyên văn.
 """
 
 TRANSLATION_PROMPT = """You are a translation engine for ChatHRMS.
@@ -83,8 +147,6 @@ Task:
 - Preserve all facts, numbers, dates, filenames, and cautions.
 - Return only the English translation.
 """
-
-PENDING_FORM_PATTERN = re.compile(r"\[\[PENDING_FORM:(leave|missing_checkin)\]\]")
 MAX_TOOL_FALLBACK_PREVIEW_CHARS = 2500
 MAX_TOOL_SUMMARY_CONTEXT_CHARS = 3200
 LLM_FALLBACK_TIMEOUT_SECONDS = 10
@@ -110,25 +172,6 @@ def get_base_llm() -> ChatOpenAI:
 def get_llm_with_tools():
     """Create ChatOpenAI instance with tools bound."""
     return get_base_llm().bind_tools(ALL_TOOLS)
-
-
-def strip_pending_form_marker(content: str) -> str:
-    """Remove internal pending-form markers from assistant-visible content."""
-    return PENDING_FORM_PATTERN.sub("", content).strip()
-
-
-def extract_pending_form_type(chat_history: Optional[list]) -> Optional[str]:
-    """Return the pending form type from the latest assistant message if present."""
-    if not chat_history:
-        return None
-
-    for msg in reversed(chat_history):
-        if msg.get("role") != "assistant":
-            continue
-        match = PENDING_FORM_PATTERN.search(msg.get("content", ""))
-        return match.group(1) if match else None
-
-    return None
 
 
 def render_bilingual_message(vietnamese: str, english: str) -> str:
@@ -322,13 +365,13 @@ def build_natural_tool_answer(message: str, tool_result: str) -> Optional[str]:
     if not parts:
         return None
 
-    summary = f"Theo thông tin hiện có, {parts[0]}"
+    summary = parts[0]
     if len(parts) >= 2:
         summary += f" Ngoài ra, {parts[1][0].lower() + parts[1][1:]}"
     if len(parts) >= 3:
         summary += f" Đồng thời, {parts[2][0].lower() + parts[2][1:]}"
     if sources:
-        summary += "\n\nThông tin tham chiếu từ: " + ", ".join(sources[:3])
+        summary += "\n\n[Nguồn: " + ", ".join(sources[:3]) + "]"
     return summary
 
 
@@ -385,9 +428,9 @@ async def build_tool_fallback_response(
     preview = build_tool_preview(normalized)
     return {
         "response": render_bilingual_message(
-            "Tôi chưa thể tổng hợp câu trả lời cuối cùng. Dưới đây là phần nội dung tra cứu liên quan:\n\n"
+            "Hiện tôi chưa thể chốt câu trả lời thật gọn. Dưới đây là thông tin liên quan nhất:\n\n"
             + preview,
-            "I could not synthesize the final answer yet. Here is a shortened preview of the relevant retrieved content:\n\n"
+            "I could not finalize the answer cleanly yet. Here is the most relevant information I have:\n\n"
             + preview,
         ),
         "tool_call": None,
@@ -438,102 +481,106 @@ def build_salary_hidden_response() -> dict:
     }
 
 
-def build_admin_ticket_chart_response(tickets: list) -> dict:
-    """Return a pie-chart tool payload for admin ticket analytics."""
-    series = build_ticket_type_chart_data(tickets)
-    total_tickets = sum(item["value"] for item in series)
-
-    if total_tickets == 0:
-        response = render_bilingual_message(
-            "Hiện chưa có ticket nào để vẽ biểu đồ.",
-            "There are no tickets yet to visualize.",
-        )
-    else:
-        response = render_bilingual_message(
-            f"Đây là biểu đồ tròn tổng hợp {total_tickets} ticket theo 4 nhóm: nghỉ phép có lương, nghỉ phép không lương, miss check-in và miss check-out.",
-            f"Here is the pie chart for {total_tickets} tickets across the four categories: paid leave, unpaid leave, miss check-in, and miss check-out.",
-        )
-
-    return {
-        "response": response,
-        "tool_call": {
-            "type": "chart",
-            "chart_type": "pie",
-            "title": "Ticket Distribution",
-            "series": series,
-        },
-    }
-
-
-def build_form_response(form_type: str) -> dict:
-    """Return the actual form payload after the user confirms."""
-    if form_type == "leave":
-        return {
-            "response": render_bilingual_message(
-                "Vui lòng điền thông tin nghỉ phép bên dưới:",
-                "Please complete the leave request form below:",
-            ),
-            "tool_call": {
-                "type": "form",
-                "form_type": "leave",
-                "fields": {
-                    "date_from": {"label": "Ngày bắt đầu", "type": "date", "required": True},
-                    "date_to": {"label": "Ngày kết thúc", "type": "date", "required": True},
-                    "leave_type": {
-                        "label": "Loại nghỉ phép",
-                        "type": "select",
-                        "required": True,
-                        "options": [
-                            {"value": "paid", "label": "Nghỉ phép có lương"},
-                            {"value": "unpaid", "label": "Nghỉ phép không lương"},
-                        ],
-                    },
-                    "reason": {"label": "Lý do", "type": "textarea", "required": True},
-                },
-            },
-        }
-
+def build_employee_lookup_denied_response() -> dict:
+    """Return a deterministic reply when the requester lacks employee-level access."""
     return {
         "response": render_bilingual_message(
-            "Vui lòng điền thông tin bổ sung chấm công:",
-            "Please complete the attendance correction form below:",
+            "Bạn không có quyền xem thông tin chi tiết của nhân viên khác. Vui lòng liên hệ Admin nếu cần hỗ trợ thêm.",
+            "You are not allowed to view another employee's detailed information. Please contact an admin if you need further assistance.",
         ),
-        "tool_call": {
-            "type": "form",
-            "form_type": "missing_checkin",
-            "fields": {
-                "date": {"label": "Ngày", "type": "date", "required": True},
-                "expected_time": {"label": "Giờ dự kiến", "type": "time", "required": True},
-                "check_type": {
-                    "label": "Loại",
-                    "type": "select",
-                    "required": True,
-                    "options": [
-                        {"value": "check_in", "label": "Check-in (Vào)"},
-                        {"value": "check_out", "label": "Check-out (Ra)"},
-                    ],
-                },
-                "reason": {"label": "Lý do", "type": "textarea", "required": True},
-            },
-        },
+        "tool_call": None,
     }
 
 
-def build_confirmation_prompt(form_type: str) -> dict:
-    """Ask the user to confirm before opening a ticket form."""
-    if form_type == "leave":
-        response = render_bilingual_message(
-            "Tôi hiểu là bạn muốn tạo phiếu nghỉ phép. Bạn có muốn tôi mở biểu mẫu nghỉ phép ngay bây giờ không?",
-            "I understand that you want to create a leave request. Do you want me to open the leave form now?",
-        )
-    else:
-        response = render_bilingual_message(
-            "Tôi hiểu là bạn muốn tạo phiếu bổ sung chấm công. Bạn có muốn tôi mở biểu mẫu bổ sung chấm công ngay bây giờ không?",
-            "I understand that you want to create an attendance correction ticket. Do you want me to open the attendance correction form now?",
-        )
+def build_employee_lookup_missing_target_response() -> dict:
+    """Return a deterministic reply when an admin requested a specific employee without a target."""
+    return {
+        "response": render_bilingual_message(
+            "Bạn đang yêu cầu tra cứu một nhân viên cụ thể nhưng chưa nêu rõ người cần xem. Vui lòng cung cấp tên đầy đủ hoặc mã nhân viên.",
+            "You requested a specific employee lookup, but the target employee is missing. Please provide the full name or employee code.",
+        ),
+        "tool_call": None,
+    }
+
+
+async def resolve_lookup_employee_id(
+    db: AsyncSession,
+    *,
+    requester_employee_id: int,
+    requester_role: str,
+    employee_scope: str,
+    employee_id: Optional[int],
+    employee_name: Optional[str],
+) -> tuple[Optional[int], Optional[dict]]:
+    """Resolve the target employee ID for a structured employee lookup."""
+    is_admin = requester_role == RoleEnum.admin.value
+    if not is_admin:
+        if employee_scope != "self":
+            return None, build_employee_lookup_denied_response()
+        if employee_id is not None and employee_id != requester_employee_id:
+            return None, build_employee_lookup_denied_response()
+        if employee_name:
+            resolved_employee, _, _ = await resolve_employee_reference(
+                db,
+                employee_name=employee_name,
+            )
+            if resolved_employee is not None and resolved_employee.id != requester_employee_id:
+                return None, build_employee_lookup_denied_response()
+        return requester_employee_id, None
+
+    if employee_scope == "self" and employee_id is None and not employee_name:
+        return requester_employee_id, None
+
+    resolved_employee, vi_error, en_error = await resolve_employee_reference(
+        db,
+        employee_id=employee_id,
+        employee_name=employee_name,
+    )
+    if vi_error and en_error:
+        return None, {
+            "response": render_bilingual_message(vi_error, en_error),
+            "tool_call": None,
+        }
+    if resolved_employee is None:
+        return None, build_employee_lookup_missing_target_response()
+    return resolved_employee.id, None
+
+
+def build_form_response(pending_workflow: PendingTicketWorkflow) -> dict:
+    """Return the actual form payload after the user confirms."""
+    definition = get_ticket_workflow_definition(pending_workflow.workflow_key)
+    form_copy = get_form_copy(definition.form_type)
+    return {
+        "response": render_bilingual_message(
+            form_copy["intro_vi"],
+            form_copy["intro_en"],
+        ),
+        "tool_call": build_form_tool_call(
+            definition.form_type,
+            defaults=pending_workflow.defaults,
+        ),
+    }
+
+
+def build_ticket_confirmation_response(
+    pending_workflow: PendingTicketWorkflow,
+    vietnamese_lines: Optional[list[str]] = None,
+    english_lines: Optional[list[str]] = None,
+) -> dict:
+    """Render a confirmation question before opening the workflow form."""
+    definition = get_ticket_workflow_definition(pending_workflow.workflow_key)
+    form_copy = get_form_copy(definition.form_type)
+    vi_parts = [line for line in (vietnamese_lines or []) if line]
+    en_parts = [line for line in (english_lines or []) if line]
+    vi_parts.append(form_copy["confirm_vi"])
+    en_parts.append(form_copy["confirm_en"])
+    response = render_bilingual_message(
+        "\n".join(vi_parts),
+        "\n".join(en_parts),
+    )
 
     return {
-        "response": f"{response}\n\n[[PENDING_FORM:{form_type}]]",
+        "response": f"{response}\n\n{encode_pending_ticket_workflow(pending_workflow)}",
         "tool_call": None,
     }
 
@@ -548,6 +595,160 @@ def build_confirmation_declined_response() -> dict:
         "tool_call": None,
     }
 
+
+async def get_leave_balance_text(
+    db: AsyncSession,
+    employee_id: int,
+) -> tuple[float, str, Optional[int]]:
+    """Query the leave balance for an employee and return (remaining_days, summary_text)."""
+    current_year = date_type.today().year
+    leave = await get_leave_balance_record(db, employee_id)
+
+    if not leave:
+        return 0.0, f"Chưa có dữ liệu phép năm {current_year} cho nhân viên này.", None
+
+    remaining = leave.total_days - leave.used_days
+    if leave.year == current_year:
+        summary = (
+            f"Phép năm {leave.year}: Tổng {leave.total_days} ngày, "
+            f"đã dùng {leave.used_days} ngày, còn lại {remaining} ngày."
+        )
+    else:
+        summary = (
+            f"Chưa có dữ liệu phép năm {current_year}. "
+            f"Dữ liệu gần nhất là năm {leave.year}: Tổng {leave.total_days} ngày, "
+            f"đã dùng {leave.used_days} ngày, còn lại {remaining} ngày."
+        )
+    return remaining, summary, leave.year
+
+
+def format_day_count(value: float) -> str:
+    """Render integer-like floats without a trailing decimal."""
+    return str(int(value)) if float(value).is_integer() else str(value)
+
+
+async def build_leave_confirmation_response(
+    db: AsyncSession,
+    employee_id: int,
+    pending_workflow: PendingTicketWorkflow,
+) -> dict:
+    """Build the leave confirmation summary before opening the form."""
+    date_from = pending_workflow.defaults.get("date_from", "")
+    date_to = pending_workflow.defaults.get("date_to", "")
+    reason = pending_workflow.defaults.get("reason", "") or "Nghỉ phép cá nhân"
+    source_message = pending_workflow.defaults.get("_source_message", "")
+    leave_reason = resolve_leave_reason(source_message, reason)
+    current_year = date_type.today().year
+    remaining_days = 0.0
+    balance_summary: Optional[str] = None
+    balance_year: Optional[int] = None
+    if leave_reason.should_reference_balance:
+        remaining_days, balance_summary, balance_year = await get_leave_balance_text(db, employee_id)
+
+    vi_parts: list[str] = []
+    en_parts: list[str] = []
+    if leave_reason.should_reference_balance and balance_summary:
+        vi_parts.append(f"📋 {balance_summary}")
+        if balance_year is None:
+            en_parts.append(f"📋 No leave-balance record is available for {current_year}.")
+        elif balance_year == current_year:
+            en_parts.append(f"📋 Leave balance for {balance_year}: {remaining_days} days remaining.")
+        else:
+            en_parts.append(
+                f"📋 No leave-balance record is available for {current_year}. "
+                f"The latest available record is for {balance_year}, with {remaining_days} days remaining."
+            )
+
+    requested_days: Optional[int] = None
+    if date_from and date_to:
+        try:
+            requested_days = (
+                date_type.fromisoformat(date_to) - date_type.fromisoformat(date_from)
+            ).days + 1
+        except ValueError:
+            requested_days = None
+
+    if date_from and date_to and date_from == date_to:
+        vi_parts.append(f"Bạn muốn nghỉ ngày {date_from} với lý do: \"{reason}\".")
+        en_parts.append(f"You want to take leave on {date_from}. Reason: \"{reason}\".")
+    elif date_from and date_to:
+        vi_parts.append(f"Bạn muốn nghỉ từ {date_from} đến {date_to} với lý do: \"{reason}\".")
+        en_parts.append(f"You want to take leave from {date_from} to {date_to}. Reason: \"{reason}\".")
+    elif date_from:
+        vi_parts.append(f"Bạn muốn nghỉ ngày {date_from} với lý do: \"{reason}\".")
+        en_parts.append(f"You want to take leave on {date_from}. Reason: \"{reason}\".")
+    else:
+        vi_parts.append(f"Bạn muốn xin nghỉ phép với lý do: \"{reason}\".")
+        en_parts.append(f"You want to request leave. Reason: \"{reason}\".")
+
+    if (
+        leave_reason.should_reference_balance
+        and balance_year is not None
+        and requested_days is not None
+        and balance_year == current_year
+        and remaining_days < requested_days
+    ):
+        remaining_text = format_day_count(remaining_days)
+        requested_text = format_day_count(float(requested_days))
+        vi_parts.append(
+            f"Hiện bạn còn {remaining_text} ngày phép năm nên yêu cầu {requested_text} ngày này có thể phải chuyển một phần hoặc toàn bộ sang nghỉ không lương."
+        )
+        en_parts.append(
+            f"You currently have {remaining_text} annual leave day(s) remaining, so this {requested_text}-day request may need to be converted partly or fully to unpaid leave."
+        )
+
+    if leave_reason.vi_guidance:
+        vi_parts.append(leave_reason.vi_guidance)
+    if leave_reason.en_guidance:
+        en_parts.append(leave_reason.en_guidance)
+
+    return build_ticket_confirmation_response(
+        pending_workflow,
+        vietnamese_lines=vi_parts,
+        english_lines=en_parts,
+    )
+
+
+async def build_missing_checkin_confirmation_response(
+    db: AsyncSession,
+    employee_id: int,
+    pending_workflow: PendingTicketWorkflow,
+) -> dict:
+    """Build the attendance-correction confirmation summary."""
+    del db, employee_id
+
+    reason = pending_workflow.defaults.get("reason", "")
+    vi_parts = ["Tôi đã ghi nhận yêu cầu bổ sung chấm công của bạn."]
+    en_parts = ["I have noted your attendance correction request."]
+
+    if reason:
+        vi_parts.append(f"Lý do ban đầu bạn cung cấp là: \"{reason}\".")
+        en_parts.append(f"The initial reason you provided is: \"{reason}\".")
+
+    return build_ticket_confirmation_response(
+        pending_workflow,
+        vietnamese_lines=vi_parts,
+        english_lines=en_parts,
+    )
+
+
+TICKET_WORKFLOW_CONFIRMATION_BUILDERS = {
+    WORKFLOW_KEY_LEAVE: build_leave_confirmation_response,
+    WORKFLOW_KEY_MISSING_CHECKIN: build_missing_checkin_confirmation_response,
+}
+
+
+async def handle_ticket_workflow_request(
+    db: AsyncSession,
+    employee_id: int,
+    pending_workflow: PendingTicketWorkflow,
+) -> dict:
+    """Resolve a ticket workflow using the registered builder."""
+    builder = TICKET_WORKFLOW_CONFIRMATION_BUILDERS.get(pending_workflow.workflow_key)
+    if builder is None:
+        logger.warning("No confirmation builder registered for workflow %s", pending_workflow.workflow_key)
+        return build_ai_unavailable_response()
+    return await builder(db, employee_id, pending_workflow)
 
 async def process_chat(
     message: str,
@@ -568,40 +769,30 @@ async def process_chat(
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")
     logger.info(f"LLM Config: endpoint={settings.OPENAI_API_BASE_OAUTH}")
 
-    pending_form_type = extract_pending_form_type(chat_history)
+    pending_workflow = extract_pending_ticket_workflow(chat_history)
 
-    if pending_form_type and is_decline_message(message):
+    if pending_workflow and is_decline_message(message):
         return build_confirmation_declined_response()
 
-    if pending_form_type and is_confirmation_message(message):
-        return build_form_response(pending_form_type)
+    if pending_workflow and is_confirmation_message(message):
+        return build_form_response(pending_workflow)
 
     if is_salary_intent(message):
         return build_salary_hidden_response()
-
-    if is_ticket_chart_intent(message):
-        if role != "admin":
-            return {
-                "response": render_bilingual_message(
-                    "Bạn không có quyền xem biểu đồ tổng hợp ticket toàn hệ thống.",
-                    "You are not allowed to view the company-wide ticket analytics chart.",
-                ),
-                "tool_call": None,
-            }
-        tickets = await get_all_tickets(db)
-        return build_admin_ticket_chart_response(tickets)
 
     if is_contract_intent(message):
         info_text = await get_employee_info_text(db, employee_id)
         return build_contract_unavailable_response(info_text)
 
-    if is_leave_intent(message):
-        return build_confirmation_prompt("leave")
+    rule_based_ticket_workflow = find_rule_based_ticket_workflow(message)
+    if rule_based_ticket_workflow:
+        return await handle_ticket_workflow_request(
+            db=db,
+            employee_id=employee_id,
+            pending_workflow=rule_based_ticket_workflow,
+        )
 
-    if is_missing_checkin_intent(message):
-        return build_confirmation_prompt("missing_checkin")
-
-    if is_employee_info_intent(message):
+    if role != RoleEnum.admin.value and is_employee_info_intent(message):
         info_text = await get_employee_info_text(db, employee_id)
         return {
             "response": await format_bilingual_response(base_llm, info_text),
@@ -612,6 +803,7 @@ async def process_chat(
         employee_id=employee_id,
         employee_name=employee_name,
         role=role,
+        today=date_type.today().isoformat(),
     ))
 
     from langchain_core.messages import AIMessage
@@ -621,7 +813,7 @@ async def process_chat(
             if msg["role"] == "user":
                 messages.append(HumanMessage(content=msg["content"]))
             elif msg["role"] == "assistant":
-                messages.append(AIMessage(content=strip_pending_form_marker(msg["content"])))
+                messages.append(AIMessage(content=strip_pending_ticket_marker(msg["content"])))
                 
     messages.append(HumanMessage(content=message))
 
@@ -677,16 +869,71 @@ async def process_chat(
 
             tool_result = await asyncio.to_thread(tool_map[tool_name].invoke, tool_args)
 
-            if tool_result == "__FORM_LEAVE_TICKET__":
-                return build_confirmation_prompt("leave")
+            ticket_workflow = parse_ticket_workflow_result(tool_result)
+            if ticket_workflow:
+                ticket_workflow = merge_ticket_workflow_defaults(
+                    ticket_workflow,
+                    {"_source_message": message},
+                )
+                return await handle_ticket_workflow_request(
+                    db=db,
+                    employee_id=employee_id,
+                    pending_workflow=ticket_workflow,
+                )
 
-            if tool_result == "__FORM_MISSING_CHECKIN__":
-                return build_confirmation_prompt("missing_checkin")
+            analytics_plan = parse_ticket_analytics_query_result(tool_result)
+            if analytics_plan:
+                return await run_ticket_analytics_query(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    plan=analytics_plan,
+                    user_message=message,
+                )
+
+            workforce_analytics_plan = parse_workforce_analytics_query_result(tool_result)
+            if workforce_analytics_plan:
+                return await run_workforce_analytics_query(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    plan=workforce_analytics_plan,
+                )
+
+            leave_insights_plan = parse_leave_insights_query_result(tool_result)
+            if leave_insights_plan:
+                return await run_leave_insights_query(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    plan=leave_insights_plan,
+                )
+
+            employee_lookup_plan = parse_employee_lookup_result(tool_result)
+            if employee_lookup_plan:
+                target_employee_id, lookup_error = await resolve_lookup_employee_id(
+                    db,
+                    requester_employee_id=employee_id,
+                    requester_role=role,
+                    employee_scope=employee_lookup_plan.employee_scope,
+                    employee_id=employee_lookup_plan.employee_id,
+                    employee_name=employee_lookup_plan.employee_name,
+                )
+                if lookup_error:
+                    return lookup_error
+
+                info_text = await get_employee_info_text(db, target_employee_id)
+                if is_contract_intent(message):
+                    return build_contract_unavailable_response(info_text)
+                return {
+                    "response": await format_bilingual_response(base_llm, info_text),
+                    "tool_call": None,
+                }
 
             match = re.search(r"__LOOKUP_EMPLOYEE__(\d+)", str(tool_result))
             if match:
                 emp_id = int(match.group(1))
-                if role != "admin" and emp_id != employee_id:
+                if role != RoleEnum.admin.value and emp_id != employee_id:
                     return {
                         "response": render_bilingual_message(
                             "Bạn không có quyền xem thông tin của nhân viên khác. Vui lòng liên hệ Admin.",

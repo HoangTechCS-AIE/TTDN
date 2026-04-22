@@ -1,33 +1,53 @@
 """Application configuration using Pydantic Settings."""
 
+import json
 from pathlib import Path
+from typing import Optional
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Optional
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PROJECT_ROOT = BACKEND_DIR.parent
+DEFAULT_PRIVATE_NETWORK_CORS_REGEX = (
+    r"^https?://(?:"
+    r"localhost|127\.0\.0\.1|"
+    r"10\.\d+\.\d+\.\d+|"
+    r"192\.168\.\d+\.\d+|"
+    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d+\.\d+"
+    r")(?::\d+)?$"
+)
 
 
 class Settings(BaseSettings):
     """Central configuration for ChatHRMS backend."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(
+            str(PROJECT_ROOT / ".env"),
+            str(BACKEND_DIR / ".env"),
+        ),
         env_file_encoding="utf-8",
+        extra="ignore",
     )
 
     # --- App ---
     APP_NAME: str = "ChatHRMS"
-    DEBUG: bool = True
+    APP_DESCRIPTION: str = "Internal HR assistant and policy retrieval system."
+    DEBUG: bool = False
+    CORS_ALLOW_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    CORS_ALLOW_ORIGIN_REGEX: str = DEFAULT_PRIVATE_NETWORK_CORS_REGEX
 
     # --- Database ---
-    DATABASE_URL: str = "sqlite+aiosqlite:///./data/chathrms.db"
+    DATABASE_URL: str = f"sqlite+aiosqlite:///{BACKEND_DIR / 'data' / 'chathrms.db'}"
 
     # --- LLM ---
     OPENAI_API_KEY_OAUTH: str = ""
-    OPENAI_API_BASE_OAUTH: str = "http://127.0.0.1:8317/v1"
+    OPENAI_API_BASE_OAUTH: str = ""
     OPENAI_MODEL_OAUTH: str = "gpt-5.4"
     EMBEDDING_PROVIDER: str = "local"
     OPENAI_EMBEDDING_API_KEY_OAUTH: Optional[str] = None
@@ -35,18 +55,18 @@ class Settings(BaseSettings):
     OPENAI_EMBEDDING_MODEL_OAUTH: str = "text-embedding-3-small"
 
     # --- ChromaDB ---
-    CHROMA_PERSIST_DIR: str = "./data/chroma_db"
+    CHROMA_PERSIST_DIR: str = str(BACKEND_DIR / "data" / "chroma_db")
     CHROMA_COLLECTION_NAME: str = "hr_policies"
 
     # --- MinIO ---
-    MINIO_ENDPOINT: str = "localhost:9000"
-    MINIO_ACCESS_KEY: str = "minioadmin"
-    MINIO_SECRET_KEY: str = "minioadmin"
+    MINIO_ENDPOINT: str = ""
+    MINIO_ACCESS_KEY: str = ""
+    MINIO_SECRET_KEY: str = ""
     MINIO_BUCKET: str = "hr-documents"
     MINIO_SECURE: bool = False
 
     # --- Auth ---
-    SECRET_KEY: str = "chathrms-secret-key-change-in-production"
+    SECRET_KEY: str = "change-me-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours
 
@@ -76,6 +96,30 @@ class Settings(BaseSettings):
             return "local"
         if isinstance(value, str):
             return value.strip().lower()
+        return value
+
+    @field_validator("CORS_ALLOW_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_allow_origins(cls, value):
+        """Accept comma-separated strings or JSON arrays for CORS origins."""
+        if value is None:
+            return []
+
+        if isinstance(value, str):
+            normalized = value.strip()
+            if not normalized:
+                return []
+
+            if normalized.startswith("["):
+                try:
+                    parsed = json.loads(normalized)
+                except json.JSONDecodeError:
+                    parsed = None
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+
+            return [item.strip() for item in normalized.split(",") if item.strip()]
+
         return value
 
 settings = Settings()

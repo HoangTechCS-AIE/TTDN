@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { FormToolCall, submitTicket } from "@/lib/api";
+import { TICKET_TYPES } from "@/lib/hrms-domain";
 
 interface TicketFormProps {
     toolCall: FormToolCall;
@@ -10,11 +11,35 @@ interface TicketFormProps {
 }
 
 export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFormProps) {
-    const [formData, setFormData] = useState<Record<string, string>>({});
+    const fields = toolCall.fields;
+    const fallbackCopy =
+        toolCall.form_type === TICKET_TYPES.leave
+            ? {
+                title: "Leave Request Form",
+                description: "Please provide accurate leave details below.",
+                submitLabel: "Submit Leave Request",
+                successMessage: "Tiếng Việt\n\nĐã gửi phiếu nghỉ phép thành công. Bạn cần tôi hỗ trợ gì thêm không?\n\nEnglish\n\nYour leave request has been submitted successfully. How else can I help?",
+            }
+            : {
+                title: "Attendance Correction Form",
+                description: "Please provide accurate attendance details below.",
+                submitLabel: "Submit Attendance Ticket",
+                successMessage: "Tiếng Việt\n\nĐã gửi phiếu bổ sung chấm công thành công. Bạn cần tôi hỗ trợ gì thêm không?\n\nEnglish\n\nYour attendance correction ticket has been submitted successfully. How else can I help?",
+            };
+
+    // Initialize form with default values from the backend (pre-filled by LLM extraction)
+    const [formData, setFormData] = useState<Record<string, string>>(() => {
+        const defaults: Record<string, string> = {};
+        for (const [key, field] of Object.entries(fields)) {
+            if (field.default) {
+                defaults[key] = field.default;
+            }
+        }
+        return defaults;
+    });
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
 
-    const fields = toolCall.fields;
 
     const handleChange = (key: string, value: string) => {
         setFormData((prev) => ({ ...prev, [key]: value }));
@@ -34,7 +59,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
 
         try {
             await submitTicket(toolCall.form_type, formData);
-            onComplete("✅ Ticket submitted. Do you need any other assistance?");
+            onComplete(toolCall.success_message || fallbackCopy.successMessage);
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : "System error while submitting ticket.");
         } finally {
@@ -42,24 +67,24 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
         }
     };
 
-    const formTitle =
-        toolCall.form_type === "leave"
-            ? "Leave Request Form"
-            : "Attendance Correction Form";
+    const formTitle = toolCall.title || fallbackCopy.title;
+    const formDescription = toolCall.description || fallbackCopy.description;
+    const submitLabel = toolCall.submit_label || fallbackCopy.submitLabel;
 
     return (
-        <div className="my-6 w-full max-w-6xl animate-fade-in">
-            <div className="w-full overflow-hidden rounded-2xl border border-outline bg-surface font-inter shadow-sm md:ml-12 md:w-[calc(100%-3rem)] xl:max-w-[72rem]">
-                {/* Header */}
-                <div className="px-6 py-5 border-b border-outline bg-surface">
-                    <h3 className="text-base font-semibold font-headline text-on-surface">{formTitle}</h3>
-                    <p className="text-sm text-on-surface-variant mt-1">
-                        Please provide accurate information below.
+        <div className="my-2 w-full max-w-[54rem] animate-fade-in">
+            <div className="w-full overflow-hidden rounded-[28px] border border-outline/70 bg-white font-inter shadow-[0_14px_36px_rgba(17,24,39,0.06)]">
+                <div className="border-b border-outline/60 px-5 py-5 sm:px-6">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
+                        Action required
+                    </p>
+                    <h3 className="mt-2 text-base font-semibold font-headline text-on-surface">{formTitle}</h3>
+                    <p className="mt-1 text-sm leading-6 text-on-surface-variant">
+                        {formDescription}
                     </p>
                 </div>
 
-                {/* Form Fields */}
-                <div className="grid grid-cols-1 gap-5 p-6 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 px-5 py-5 sm:px-6 md:grid-cols-2">
                     {Object.entries(fields).map(([key, field]) => (
                         <div
                             key={key}
@@ -74,7 +99,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                                 <select
                                     value={formData[key] || ""}
                                     onChange={(e) => handleChange(key, e.target.value)}
-                                    className="w-full bg-surface border border-outline rounded-xl px-4 py-3 text-base text-on-surface outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-sm appearance-none cursor-pointer"
+                                    className="w-full cursor-pointer appearance-none rounded-2xl border border-outline/80 bg-surface px-4 py-3 text-[15px] text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/15"
                                 >
                                     <option value="" disabled>Select an option</option>
                                     {field.options.map((opt) => (
@@ -88,7 +113,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                                     value={formData[key] || ""}
                                     onChange={(e) => handleChange(key, e.target.value)}
                                     rows={4}
-                                    className="min-h-[144px] w-full resize-none rounded-xl border border-outline bg-surface px-4 py-3 text-base text-on-surface shadow-sm outline-none transition-all placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                    className="min-h-[136px] w-full resize-none rounded-2xl border border-outline/80 bg-surface px-4 py-3 text-[15px] text-on-surface outline-none transition-all placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15"
                                     placeholder={`Enter ${field.label.toLowerCase()}...`}
                                 />
                             ) : (
@@ -96,7 +121,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                                     type={field.type}
                                     value={formData[key] || ""}
                                     onChange={(e) => handleChange(key, e.target.value)}
-                                    className="w-full bg-surface border border-outline rounded-xl px-4 py-3 text-base text-on-surface outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-on-surface-variant shadow-sm"
+                                    className="w-full rounded-2xl border border-outline/80 bg-surface px-4 py-3 text-[15px] text-on-surface outline-none transition-all placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15"
                                     placeholder={`Enter ${field.label.toLowerCase()}...`}
                                 />
                             )}
@@ -104,28 +129,27 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
                     ))}
 
                     {error && (
-                        <div className="md:col-span-2 bg-error/10 border border-error/20 p-4 rounded-xl text-sm text-error font-medium flex items-center gap-2">
+                        <div className="md:col-span-2 flex items-center gap-2 rounded-2xl border border-error/20 bg-error/10 p-4 text-sm font-medium text-error">
                             <span className="material-symbols-outlined text-[18px]">error</span>
                             {error}
                         </div>
                     )}
                 </div>
 
-                {/* Actions */}
-                <div className="px-6 py-5 bg-surface-container-low flex justify-end gap-3 rounded-b-2xl">
+                <div className="flex justify-end gap-3 border-t border-outline/60 bg-surface-container-low/70 px-5 py-4 sm:px-6">
                     <button
                         onClick={onCancel}
                         disabled={submitting}
-                        className="px-6 py-2.5 text-sm font-medium text-on-surface-variant bg-transparent hover:bg-surface-container transition-colors rounded-full disabled:opacity-50"
+                        className="rounded-full px-5 py-2.5 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container disabled:opacity-50"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleSubmit}
                         disabled={submitting}
-                        className="px-6 py-2.5 text-sm font-medium text-on-primary bg-primary hover:bg-primary-container transition-all rounded-full disabled:opacity-50 flex items-center gap-2"
+                        className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-on-primary transition-all hover:opacity-90 disabled:opacity-50"
                     >
-                        {submitting ? "Submitting..." : "Submit Ticket"}
+                        {submitting ? "Submitting..." : submitLabel}
                     </button>
                 </div>
             </div>

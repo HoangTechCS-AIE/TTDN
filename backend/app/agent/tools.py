@@ -8,6 +8,15 @@ These tools are called by the LLM via Function Calling to:
 
 from langchain_core.tools import tool
 
+from app.agent.employee_lookup import build_employee_lookup_result
+from app.agent.leave_insights import build_leave_insights_query_result
+from app.agent.ticket_workflows import (
+    WORKFLOW_KEY_LEAVE,
+    WORKFLOW_KEY_MISSING_CHECKIN,
+    build_ticket_workflow_result,
+)
+from app.agent.ticket_analytics import build_ticket_analytics_query_result
+from app.agent.workforce_analytics import build_workforce_analytics_query_result
 from app.services.rag_service import search_policies
 
 
@@ -38,34 +47,304 @@ def search_hr_policy(query: str) -> str:
 
 
 @tool
-def lookup_employee_info(employee_id: int) -> str:
-    """Tra cứu thông tin cá nhân của nhân viên từ hệ thống HR.
+def lookup_employee_info(
+    employee_scope: str = "self",
+    employee_id: int | None = None,
+    employee_name: str = "",
+) -> str:
+    """Tra cứu thông tin nhân sự chi tiết từ hệ thống HR.
 
     Thông tin bao gồm: họ tên, phòng ban, chức vụ, cấp bậc,
     số ngày phép còn lại, lịch sử chấm công gần đây.
 
     Sử dụng tool này khi nhân viên hỏi về:
-    - Thông tin cá nhân (cấp bậc, phòng ban)
+    - Thông tin hồ sơ của bản thân
+    - Thông tin của một nhân viên cụ thể (Admin only)
     - Số ngày nghỉ phép còn lại
     - Giờ check-in / check-out gần đây
 
+    QUAN TRỌNG:
+    - Dùng tool này cho TRA CỨU HỒ SƠ CHI TIẾT của một người cụ thể.
+    - Không dùng tool này cho các câu hỏi tổng hợp như bao nhiêu nhân viên, ai nghỉ nhiều nhất, breakdown theo phòng ban, biểu đồ, thống kê hàng loạt.
+    - Nếu Role = `admin`, có thể dùng `employee_scope="employee"` cùng `employee_id` hoặc `employee_name`.
+    - Nếu Role khác `admin`, chỉ dùng `employee_scope="self"`.
+
     Args:
-        employee_id: ID của nhân viên cần tra cứu
+        employee_scope: `self` hoặc `employee`.
+        employee_id: ID nhân viên nếu đã biết chính xác.
+        employee_name: Tên hoặc mã nhân viên nếu user hỏi đích danh.
     """
-    return f"__LOOKUP_EMPLOYEE__{employee_id}"
+    return build_employee_lookup_result(
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+    )
 
 
 @tool
-def request_leave_ticket(reason: str) -> str:
-    """Khởi tạo yêu cầu tạo ticket nghỉ phép cho nhân viên.
+def query_workforce_analytics(
+    metric: str = "employee_count",
+    group_by: str = "none",
+    chart_type: str = "auto",
+    employee_scope: str = "all",
+    employee_id: int | None = None,
+    employee_name: str = "",
+    department: str = "",
+    status: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    relative_period: str = "",
+    compare_previous: bool = False,
+    top_n: int | None = None,
+) -> str:
+    """Chuẩn bị truy vấn analytics nhân sự có cấu trúc cho agent.
 
-    Tool này sẽ trả về form để nhân viên điền thông tin chi tiết.
-    Sử dụng khi nhân viên muốn xin nghỉ phép, đăng ký ngày nghỉ.
+    Dùng tool này khi người dùng hỏi về:
+    - Hiện có bao nhiêu nhân viên
+    - Số lượng nhân viên theo phòng ban
+    - Nhân viên nào đang nghỉ nhiều nhất
+    - Tổng số ngày nghỉ đã duyệt theo nhân viên hoặc theo phòng ban
+    - Biểu đồ headcount hoặc biểu đồ phân bổ nghỉ phép
+
+    QUAN TRỌNG:
+    - Đây là tool CHÍNH cho mọi câu hỏi dữ liệu nhân sự tổng hợp ngoài phạm vi ticket count.
+    - Dùng `metric="employee_count"` cho các câu hỏi headcount, số lượng nhân viên.
+    - Dùng `metric="leave_days"` cho các câu hỏi về số ngày nghỉ, ai nghỉ nhiều nhất, phân bổ ngày nghỉ.
+    - KHÔNG dùng tool này khi admin hỏi vì sao một nhân viên nghỉ nhiều hoặc muốn tổng hợp lý do nghỉ từ nội dung đơn.
+      Khi đó hãy dùng tool `query_leave_insights`.
+    - Nếu user hỏi "ai nghỉ nhiều nhất", mặc định dùng `group_by="employee"`.
+    - Nếu user hỏi phân bổ hoặc breakdown theo phòng ban, dùng `group_by="department"`.
+    - Nếu user chỉ hỏi tổng số nhân viên hoặc tổng số ngày nghỉ, dùng `group_by="none"`.
+    - Nếu user nói các mốc như hôm nay, tuần này, tháng này, tháng trước..., ưu tiên dùng `relative_period`.
+    - Với Admin:
+      - có thể dùng `employee_scope="all"` để xem toàn công ty
+      - có thể dùng `employee_scope="employee"` + `employee_id` hoặc `employee_name`
+      - có thể lọc `department`
+    - Với nhân viên thường:
+      - CHỈ dùng `employee_scope="self"`
+      - không dùng `group_by="employee"` hoặc `group_by="department"` cho dữ liệu tổng hợp
+
+    Giá trị hợp lệ:
+    - metric: `employee_count`, `leave_days`
+    - group_by: `none`, `employee`, `department`
+    - chart_type: `auto`, `none`, `pie`, `bar`, `line`
+    - employee_scope: `self`, `employee`, `all`
+    - status: `submitted`, `approved`, `rejected`
+    - relative_period: `today`, `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+      `this_quarter`, `last_quarter`, `this_year`, `last_year`
 
     Args:
-        reason: Lý do ban đầu mà nhân viên đề cập (có thể rỗng)
+        metric: Chỉ số cần thống kê.
+        group_by: Chiều gom nhóm cho thống kê.
+        chart_type: Kiểu biểu đồ mong muốn hoặc `auto`.
+        employee_scope: Phạm vi dữ liệu nhân sự.
+        employee_id: ID nhân viên nếu hỏi đích danh một người.
+        employee_name: Tên nhân viên nếu hỏi đích danh một người.
+        department: Tên phòng ban cần lọc.
+        status: Trạng thái ticket nghỉ phép cần lọc.
+        date_from: Ngày bắt đầu lọc theo khoảng nghỉ (YYYY-MM-DD).
+        date_to: Ngày kết thúc lọc theo khoảng nghỉ (YYYY-MM-DD).
+        relative_period: Kỳ thời gian tương đối để backend resolve deterministic.
+        compare_previous: Cờ dự phòng cho mở rộng so sánh kỳ trước.
+        top_n: Giới hạn số nhóm hiển thị lớn nhất.
     """
-    return "__FORM_LEAVE_TICKET__"
+    return build_workforce_analytics_query_result(
+        metric=metric,
+        group_by=group_by,
+        chart_type=chart_type,
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+        department=department,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        relative_period=relative_period,
+        compare_previous=compare_previous,
+        top_n=top_n,
+    )
+
+
+@tool
+def query_leave_insights(
+    analysis_type: str = "comparison_chart",
+    chart_type: str = "auto",
+    employee_scope: str = "all",
+    employee_id: int | None = None,
+    employee_name: str = "",
+    department: str = "",
+    status: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    relative_period: str = "",
+    top_n: int | None = None,
+) -> str:
+    """Chuẩn bị truy vấn phân tích nghỉ phép chuyên biệt cho Admin.
+
+    Dùng tool này khi admin hỏi về:
+    - Vẽ biểu đồ so sánh mức độ nghỉ giữa các nhân viên
+    - Xếp hạng mức độ nghỉ của từng người
+    - Vì sao một nhân viên nghỉ nhiều
+    - Tổng hợp lý do nghỉ từ phần `reason` trong các đơn nghỉ của một nhân viên
+
+    QUAN TRỌNG:
+    - Đây là tool CHÍNH cho các câu hỏi "nghỉ nhiều như thế nào" và "vì sao nghỉ nhiều".
+    - Nếu user muốn biểu đồ so sánh mức độ nghỉ giữa các nhân viên, dùng `analysis_type="comparison_chart"`.
+    - Nếu user muốn giải thích lý do nghỉ của một người cụ thể, dùng `analysis_type="reason_summary"` và phải chỉ rõ `employee_id`
+      hoặc `employee_name`.
+    - Khi user hỏi "tại sao nghỉ nhiều", mặc định ưu tiên `status="approved"` nếu họ không nói rõ trạng thái khác,
+      vì đây là số ngày nghỉ thực tế đã được chấp nhận.
+    - Có thể lọc thêm theo `relative_period`, `date_from` / `date_to`, `department`, và `top_n`.
+
+    Giá trị hợp lệ:
+    - analysis_type: `comparison_chart`, `reason_summary`
+    - chart_type: `auto`, `none`, `pie`, `bar`, `line`
+    - employee_scope: `employee`, `all`
+    - status: `submitted`, `approved`, `rejected`
+    - relative_period: `today`, `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+      `this_quarter`, `last_quarter`, `this_year`, `last_year`
+
+    Args:
+        analysis_type: Loại phân tích nghỉ phép cần thực hiện.
+        chart_type: Kiểu biểu đồ mong muốn khi vẽ chart.
+        employee_scope: Phạm vi dữ liệu cần xem.
+        employee_id: ID nhân viên nếu đã biết chính xác.
+        employee_name: Tên hoặc mã nhân viên nếu user hỏi đích danh.
+        department: Tên phòng ban cần lọc.
+        status: Trạng thái đơn nghỉ cần lọc.
+        date_from: Ngày bắt đầu lọc theo khoảng nghỉ (YYYY-MM-DD).
+        date_to: Ngày kết thúc lọc theo khoảng nghỉ (YYYY-MM-DD).
+        relative_period: Kỳ thời gian tương đối để backend resolve deterministic.
+        top_n: Giới hạn số nhân viên hiển thị lớn nhất trên chart.
+    """
+    return build_leave_insights_query_result(
+        analysis_type=analysis_type,
+        chart_type=chart_type,
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+        department=department,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        relative_period=relative_period,
+        top_n=top_n,
+    )
+
+
+@tool
+def query_ticket_analytics(
+    metric: str = "count",
+    group_by: str = "none",
+    chart_type: str = "auto",
+    employee_scope: str = "all",
+    employee_id: int | None = None,
+    employee_name: str = "",
+    department: str = "",
+    status: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    relative_period: str = "",
+    compare_previous: bool = False,
+    top_n: int | None = None,
+) -> str:
+    """Chuẩn bị truy vấn analytics ticket có cấu trúc cho agent.
+
+    Dùng tool này khi người dùng hỏi về:
+    - Tổng số lượng ticket
+    - Phân bổ ticket theo loại, nhóm, trạng thái
+    - Biểu đồ ticket, pie chart, bar chart, line chart
+    - So sánh ticket theo tháng, xu hướng theo thời gian
+    - Breakdown ticket theo nhân viên hoặc phòng ban
+
+    QUAN TRỌNG:
+    - Đây là tool CHÍNH cho mọi câu hỏi thống kê/biểu đồ ticket. Không tự trả lời bằng suy đoán.
+    - Nếu user muốn vẽ biểu đồ nhưng không nêu rõ chiều phân tích, mặc định dùng `group_by="ticket_category"`.
+    - Nếu user chỉ hỏi tổng số ticket, dùng `group_by="none"` và `chart_type="none"` trừ khi họ yêu cầu biểu đồ.
+    - Với xu hướng theo thời gian hoặc so sánh theo tháng, dùng `group_by="created_month"`.
+    - Nếu user hỏi theo mốc tương đối như hôm nay, hôm qua, tuần này, tuần trước, tháng này, tháng trước, quý này, năm nay...
+      thì ƯU TIÊN dùng `relative_period` thay vì tự tính `date_from` / `date_to`.
+    - Nếu user muốn so sánh với kỳ trước liền kề, đặt `compare_previous=true`.
+      Ví dụ:
+      - "so sánh ticket tháng này và tháng trước" -> `relative_period="this_month"`, `compare_previous=true`
+      - "ticket tuần trước" -> `relative_period="last_week"`
+    - Với admin:
+      - có thể dùng `employee_scope="all"` để xem toàn hệ thống
+      - có thể dùng `employee_scope="employee"` + `employee_id` hoặc `employee_name`
+    - Với nhân viên thường:
+      - CHỈ dùng `employee_scope="self"`
+      - không dùng `group_by="employee"` hoặc `group_by="department"`
+
+    Giá trị hợp lệ:
+    - metric: `count`
+    - group_by: `none`, `ticket_type`, `ticket_category`, `status`, `employee`, `department`, `created_month`
+    - chart_type: `auto`, `none`, `pie`, `bar`, `line`
+    - employee_scope: `self`, `employee`, `all`
+    - status: `submitted`, `approved`, `rejected`
+    - relative_period: `today`, `yesterday`, `this_week`, `last_week`, `this_month`, `last_month`,
+      `this_quarter`, `last_quarter`, `this_year`, `last_year`
+
+    Args:
+        metric: Chỉ số cần thống kê.
+        group_by: Chiều gom nhóm cho thống kê.
+        chart_type: Kiểu biểu đồ mong muốn hoặc `auto`.
+        employee_scope: Phạm vi dữ liệu nhân viên.
+        employee_id: ID nhân viên nếu hỏi đích danh một người.
+        employee_name: Tên nhân viên nếu hỏi đích danh một người.
+        department: Tên phòng ban cần lọc.
+        status: Trạng thái ticket cần lọc.
+        date_from: Ngày bắt đầu lọc theo thời gian tạo ticket (YYYY-MM-DD).
+        date_to: Ngày kết thúc lọc theo thời gian tạo ticket (YYYY-MM-DD).
+        relative_period: Kỳ thời gian tương đối để backend resolve deterministic.
+        compare_previous: So sánh với kỳ liền trước tương ứng.
+        top_n: Giới hạn số nhóm hiển thị lớn nhất.
+    """
+    return build_ticket_analytics_query_result(
+        metric=metric,
+        group_by=group_by,
+        chart_type=chart_type,
+        employee_scope=employee_scope,
+        employee_id=employee_id,
+        employee_name=employee_name,
+        department=department,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        relative_period=relative_period,
+        compare_previous=compare_previous,
+        top_n=top_n,
+    )
+
+
+@tool
+def prepare_leave_request(date_from: str, date_to: str, reason: str) -> str:
+    """Chuẩn bị yêu cầu nghỉ phép cho nhân viên.
+
+    QUAN TRỌNG: Khi nhân viên muốn xin nghỉ phép, BẮT BUỘC phải dùng tool này.
+    Tool sẽ kiểm tra số ngày phép còn lại và chuẩn bị biểu mẫu.
+
+    Sử dụng khi nhân viên nói:
+    - "Tôi muốn xin nghỉ phép", "Cho tôi nghỉ ngày mai"
+    - "Xin nghỉ ốm", "Request leave", "Apply leave"
+
+    Hãy trích xuất thông tin từ câu chat:
+    - Nếu user nói "ngày mai" -> tính ra ngày cụ thể (YYYY-MM-DD)
+    - Nếu user không nói ngày -> truyền chuỗi rỗng ""
+    - Nếu user không nói lý do -> truyền "Nghỉ phép cá nhân" làm mặc định
+
+    Args:
+        date_from: Ngày bắt đầu nghỉ (YYYY-MM-DD), rỗng nếu chưa biết
+        date_to: Ngày kết thúc nghỉ (YYYY-MM-DD), rỗng nếu chưa biết
+        reason: Lý do nghỉ phép trích xuất từ câu chat
+    """
+    return build_ticket_workflow_result(
+        WORKFLOW_KEY_LEAVE,
+        defaults={
+            "date_from": date_from,
+            "date_to": date_to,
+            "reason": reason,
+        },
+    )
 
 
 @tool
@@ -78,13 +357,19 @@ def request_missing_checkin_ticket(reason: str) -> str:
     Args:
         reason: Lý do ban đầu mà nhân viên đề cập (có thể rỗng)
     """
-    return "__FORM_MISSING_CHECKIN__"
+    return build_ticket_workflow_result(
+        WORKFLOW_KEY_MISSING_CHECKIN,
+        defaults={"reason": reason},
+    )
 
 
 # All available tools for the agent
 ALL_TOOLS = [
     search_hr_policy,
     lookup_employee_info,
-    request_leave_ticket,
+    query_workforce_analytics,
+    query_leave_insights,
+    query_ticket_analytics,
+    prepare_leave_request,
     request_missing_checkin_ticket,
 ]
