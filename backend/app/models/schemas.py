@@ -112,7 +112,7 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
     employee_code: str
     full_name: str
-    role: str
+    role: RoleEnum
 
 
 # --- Employee ---
@@ -126,7 +126,7 @@ class EmployeeResponse(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: str
+    role: RoleEnum
 
 class EmployeeCreateRequest(BaseModel):
     employee_code: str
@@ -135,7 +135,7 @@ class EmployeeCreateRequest(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: str = "employee"
+    role: RoleEnum = RoleEnum.employee
 
 class EmployeeUpdateRequest(BaseModel):
     employee_code: Optional[str] = None
@@ -144,7 +144,7 @@ class EmployeeUpdateRequest(BaseModel):
     position: Optional[str] = None
     level: Optional[str] = None
     base_salary: Optional[float] = None
-    role: Optional[str] = None
+    role: Optional[RoleEnum] = None
 
 
 class DocumentLibraryItemResponse(BaseModel):
@@ -191,7 +191,7 @@ class LeavePayload(BaseModel):
     date_from: date
     date_to: date
     leave_type: Literal["paid", "unpaid"] = Field(
-        description="Loại nghỉ phép: paid (có lương), unpaid (không lương)"
+        description="Leave type: paid or unpaid"
     )
     reason: str = Field(min_length=1)
 
@@ -200,13 +200,13 @@ class LeavePayload(BaseModel):
     def strip_reason(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Lý do không được để trống.")
+            raise ValueError("Reason must not be empty.")
         return value
 
     @model_validator(mode="after")
     def validate_date_range(self):
         if self.date_to < self.date_from:
-            raise ValueError("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.")
+            raise ValueError("End date must be on or after the start date.")
         return self
 
 
@@ -215,7 +215,7 @@ class MissingCheckinPayload(BaseModel):
     expected_time: time
     check_type: Literal["check_in", "check_out"] = Field(
         default="check_in",
-        description="'check_in' hoặc 'check_out'"
+        description="'check_in' or 'check_out'"
     )
     reason: str = Field(min_length=1)
 
@@ -224,7 +224,7 @@ class MissingCheckinPayload(BaseModel):
     def strip_reason(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Lý do không được để trống.")
+            raise ValueError("Reason must not be empty.")
         return value
 
 

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, ReactNode } from "react";
 import { LoginResponse, getCurrentUser, logout as apiLogout } from "./api";
+import { isAdminRole } from "./hrms-domain";
 
 interface AuthContextType {
     user: LoginResponse | null;
@@ -30,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             value={{
                 user,
                 setUser,
-                isAdmin: user?.role === "admin",
+                isAdmin: isAdminRole(user?.role),
                 logout,
             }}
         >

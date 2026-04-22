@@ -93,7 +93,7 @@ async def _extract_file_text(file: Optional[UploadFile]) -> tuple[str, Optional[
         return "", None
 
     if not file.filename or not file.filename.endswith(".docx"):
-        raise HTTPException(status_code=400, detail="Chỉ hỗ trợ file đính kèm .docx")
+        raise HTTPException(status_code=400, detail="Only .docx attachments are supported.")
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".docx") as temp_file:
         shutil.copyfileobj(file.file, temp_file)
@@ -114,8 +114,8 @@ def _build_final_and_display_message(
     if not file_text or not filename:
         return message, message
 
-    final_message = f"{message}\n\n[Nội dung file đính kèm: {filename}]\n{file_text}"
-    display_message = f"[Đính kèm: {filename}]\n{message}"
+    final_message = f"{message}\n\n[Attached file content: {filename}]\n{file_text}"
+    display_message = f"[Attachment: {filename}]\n{message}"
     return final_message, display_message
 
 

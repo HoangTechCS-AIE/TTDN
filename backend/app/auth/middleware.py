@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.database import get_db
-from app.models.schemas import EmployeeORM
+from app.models.schemas import EmployeeORM, RoleEnum
 
 security = HTTPBearer()
 
@@ -31,7 +31,7 @@ async def get_current_user(
     """Decode JWT and return the current user ORM object."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Token không hợp lệ hoặc đã hết hạn",
+        detail="Token is invalid or has expired",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
@@ -53,9 +53,9 @@ async def get_current_user(
 
 async def require_admin(current_user: EmployeeORM = Depends(get_current_user)) -> EmployeeORM:
     """Dependency: ensures the current user has admin role."""
-    if current_user.role != "admin":
+    if current_user.role != RoleEnum.admin.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bạn không có quyền truy cập chức năng này. Yêu cầu quyền Admin.",
+            detail="You do not have permission to access this feature. Admin access is required.",
         )
     return current_user
