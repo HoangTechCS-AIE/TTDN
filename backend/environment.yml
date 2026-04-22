@@ -9,8 +9,10 @@ dependencies:
     - fastapi
     - uvicorn[standard]
     - langchain
+    - langchain-core
     - langchain-chroma
     - langchain-openai
+    - langchain-text-splitters
     - chromadb
     - sqlalchemy
     - python-docx

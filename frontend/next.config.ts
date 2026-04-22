@@ -6,6 +6,7 @@ const repoName = path.basename(repoRoot);
 const workspaceRoot = path.dirname(repoRoot);
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   webpack: (config, { dev }) => {
     if (dev) {
       // Prevent Webpack from climbing up above this repository and watching
