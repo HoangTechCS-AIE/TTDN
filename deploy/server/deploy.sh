@@ -23,10 +23,10 @@ require_cmd docker
 
 if docker compose version >/dev/null 2>&1; then
     COMPOSE_CMD=(docker compose)
-elif command -v docker-compose >/dev/null 2>&1; then
+elif command -v docker-compose >/dev/null 2>&1 && docker-compose version --short 2>/dev/null | grep -q '^2\.'; then
     COMPOSE_CMD=(docker-compose)
 else
-    log "docker compose plugin was not found, using docker/compose container fallback"
+    log "Compose v2 binary was not found, using docker/compose container fallback"
     COMPOSE_CMD=(
         docker run --rm
         -v /var/run/docker.sock:/var/run/docker.sock

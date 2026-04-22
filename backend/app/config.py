@@ -2,10 +2,10 @@
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Optional
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "ChatHRMS"
     APP_DESCRIPTION: str = "Internal HR assistant and policy retrieval system."
     DEBUG: bool = False
-    CORS_ALLOW_ORIGINS: list[str] = [
+    CORS_ALLOW_ORIGINS: Annotated[list[str], NoDecode] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
