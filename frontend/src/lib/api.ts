@@ -11,6 +11,9 @@ import type {
 
 const DEFAULT_API_PORT = "8000";
 const DEFAULT_API_PROTOCOL = "http";
+const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+const CHAT_REQUEST_TIMEOUT_MS = 45000;
+const DOCUMENT_UPLOAD_TIMEOUT_MS = 120000;
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, "");
@@ -41,6 +44,50 @@ function getToken(): string | null {
   return localStorage.getItem("chathrms_token");
 }
 
+function createTimeoutSignal(
+  existingSignal?: AbortSignal | null,
+  timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const abortFromExistingSignal = () => controller.abort(existingSignal?.reason);
+
+  if (existingSignal) {
+    if (existingSignal.aborted) {
+      controller.abort(existingSignal.reason);
+    } else {
+      existingSignal.addEventListener("abort", abortFromExistingSignal, {
+        once: true,
+      });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timeoutId);
+      existingSignal?.removeEventListener("abort", abortFromExistingSignal);
+    },
+  };
+}
+
+function normalizeNetworkError(error: unknown): Error {
+  if (error instanceof Error && error.name === "AbortError") {
+    return new Error(
+      "Backend request timed out. Check that the API server is running and reachable."
+    );
+  }
+
+  if (error instanceof TypeError) {
+    return new Error(
+      "Cannot reach the backend. Check that the API server is running and that the API URL is correct."
+    );
+  }
+
+  return error instanceof Error ? error : new Error("Network error");
+}
+
 async function request<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -54,10 +101,20 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${getApiBase()}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  const { signal, cleanup } = createTimeoutSignal(options.signal);
+
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBase()}${endpoint}`, {
+      ...options,
+      headers,
+      signal,
+    });
+  } catch (error) {
+    throw normalizeNetworkError(error);
+  } finally {
+    cleanup();
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Network error" }));
@@ -153,11 +210,24 @@ export async function sendMessage(message: string, conversation_id?: string, fil
     formData.append("file", file);
   }
 
-  const res = await fetch(`${getApiBase()}/api/chat`, {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
+  const { signal, cleanup } = createTimeoutSignal(
+    undefined,
+    CHAT_REQUEST_TIMEOUT_MS
+  );
+
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBase()}/api/chat`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    throw normalizeNetworkError(error);
+  } finally {
+    cleanup();
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Network error" }));
@@ -308,11 +378,24 @@ export async function uploadDocument(file: File): Promise<{ message: string; chu
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch(`${getApiBase()}/api/admin/upload`, {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
+  const { signal, cleanup } = createTimeoutSignal(
+    undefined,
+    DOCUMENT_UPLOAD_TIMEOUT_MS
+  );
+
+  let res: Response;
+  try {
+    res = await fetch(`${getApiBase()}/api/admin/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    throw normalizeNetworkError(error);
+  } finally {
+    cleanup();
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: "Upload failed" }));

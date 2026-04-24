@@ -3,8 +3,10 @@
 import asyncio
 import logging
 import re
+import socket
 from datetime import date as date_type
 from typing import Optional
+from urllib.parse import urlparse
 
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -51,7 +53,7 @@ from app.services.hr_service import (
 )
 from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
-from app.services.rag_service import search_policies
+from app.services.rag_service import search_policies, search_policies_lexical_only
 from app.services.ticket_details_service import run_ticket_detail_query
 from app.services.ticket_analytics_service import run_ticket_analytics_query
 from app.services.workforce_analytics_service import run_workforce_analytics_query
@@ -189,7 +191,10 @@ Task:
 """
 MAX_TOOL_FALLBACK_PREVIEW_CHARS = 2500
 MAX_TOOL_SUMMARY_CONTEXT_CHARS = 3200
+PRIMARY_LLM_TIMEOUT_SECONDS = 25
 LLM_FALLBACK_TIMEOUT_SECONDS = 10
+LLM_ENDPOINT_PROBE_TIMEOUT_SECONDS = 1
+POLICY_SEARCH_TIMEOUT_SECONDS = 3
 SOURCE_HEADER_PATTERN = re.compile(r"---\s*Tài liệu\s+\d+\s+\(Nguồn:\s*(.+?)\)\s*---")
 SUMMARY_STOPWORDS = {
     "la", "gi", "toi", "muon", "xin", "cho", "duoc", "cua", "toi",
@@ -204,7 +209,7 @@ def get_base_llm() -> ChatOpenAI:
         api_key=settings.OPENAI_API_KEY_OAUTH,
         base_url=settings.OPENAI_API_BASE_OAUTH,
         temperature=0.1,
-        timeout=120.0,
+        timeout=PRIMARY_LLM_TIMEOUT_SECONDS,
         max_retries=1,
     )
 
@@ -212,6 +217,33 @@ def get_base_llm() -> ChatOpenAI:
 def get_llm_with_tools():
     """Create ChatOpenAI instance with tools bound."""
     return get_base_llm().bind_tools(ALL_TOOLS)
+
+
+def _probe_llm_endpoint(base_url: str) -> bool:
+    """Return True when the configured LLM host/port accepts a TCP connection."""
+    parsed = urlparse(base_url)
+    if not parsed.hostname:
+        return False
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    with socket.create_connection(
+        (parsed.hostname, port),
+        timeout=LLM_ENDPOINT_PROBE_TIMEOUT_SECONDS,
+    ):
+        return True
+
+
+async def is_llm_endpoint_reachable(base_url: Optional[str] = None) -> bool:
+    """Quickly verify that the configured LLM endpoint is reachable."""
+    target = (base_url or settings.OPENAI_API_BASE_OAUTH).strip()
+    if not target:
+        return False
+
+    try:
+        return await asyncio.to_thread(_probe_llm_endpoint, target)
+    except OSError as exc:
+        logger.warning("LLM endpoint is unreachable at %s: %s", target, exc)
+        return False
 
 
 def render_bilingual_message(vietnamese: str, english: str) -> str:
@@ -259,11 +291,27 @@ def extract_text_content(content) -> str:
     return str(content).strip()
 
 
+async def invoke_llm_response(
+    llm: ChatOpenAI,
+    messages: list,
+    timeout_seconds: Optional[float] = None,
+):
+    """Call the LLM with an explicit asyncio timeout."""
+    effective_timeout = (
+        PRIMARY_LLM_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
+    )
+    return await asyncio.wait_for(
+        llm.ainvoke(messages),
+        timeout=effective_timeout,
+    )
+
+
 async def invoke_llm_text(llm: ChatOpenAI, messages: list) -> str:
     """Call the LLM with a timeout and normalize its text output."""
-    response = await asyncio.wait_for(
-        llm.ainvoke(messages),
-        timeout=LLM_FALLBACK_TIMEOUT_SECONDS,
+    response = await invoke_llm_response(
+        llm,
+        messages,
+        timeout_seconds=LLM_FALLBACK_TIMEOUT_SECONDS,
     )
     return extract_text_content(response.content)
 
@@ -275,6 +323,9 @@ def is_llm_fallback_timeout(exc: Exception) -> bool:
 
 async def translate_to_english(llm: ChatOpenAI, content: str) -> Optional[str]:
     """Translate a single-language answer into English."""
+    if not await is_llm_endpoint_reachable():
+        return None
+
     try:
         translated = await invoke_llm_text(
             llm,
@@ -308,6 +359,12 @@ async def format_bilingual_response(llm: ChatOpenAI, content: str) -> str:
     normalized = normalized_content.lower()
     if "tiếng việt" in normalized and "english" in normalized:
         return normalized_content
+
+    if not await is_llm_endpoint_reachable():
+        return render_bilingual_message(
+            normalized_content,
+            "English translation is temporarily unavailable.",
+        )
 
     try:
         formatted_text = await invoke_llm_text(
@@ -350,6 +407,33 @@ def build_ai_unavailable_response() -> dict:
         "response": render_bilingual_message(
             "Hệ thống AI hiện không tạo được câu trả lời hoàn chỉnh. Vui lòng thử lại hoặc diễn đạt cụ thể hơn.",
             "The AI service could not produce a complete answer right now. Please try again or rephrase your question.",
+        ),
+        "tool_call": None,
+    }
+
+
+def build_offline_tool_fallback_response(message: str, tool_result: str) -> dict:
+    """Render a useful response without any additional LLM call."""
+    normalized = tool_result.strip()
+    if not normalized:
+        return build_ai_unavailable_response()
+
+    natural_answer = build_natural_tool_answer(message, normalized)
+    if natural_answer:
+        return {
+            "response": render_bilingual_message(
+                natural_answer,
+                "English translation is temporarily unavailable.",
+            ),
+            "tool_call": None,
+        }
+
+    preview = build_tool_preview(normalized)
+    return {
+        "response": render_bilingual_message(
+            "Dịch vụ AI hiện tạm thời không khả dụng. Dưới đây là thông tin liên quan nhất tôi tìm được:\n\n"
+            + preview,
+            "The AI service is temporarily unavailable, so only the Vietnamese source text is shown above.",
         ),
         "tool_call": None,
     }
@@ -443,18 +527,25 @@ async def synthesize_tool_result(
     tool_result: str,
 ) -> Optional[str]:
     """Ask the base LLM to summarize retrieved content into a concise answer."""
+    if not await is_llm_endpoint_reachable():
+        return None
+
     summary_context = build_tool_preview(tool_result, MAX_TOOL_SUMMARY_CONTEXT_CHARS)
 
     try:
-        response = await llm.ainvoke([
-            SystemMessage(content=RETRIEVAL_SUMMARY_PROMPT),
-            HumanMessage(
-                content=(
-                    f"Câu hỏi của nhân viên:\n{message}\n\n"
-                    f"Các đoạn trích đã tra cứu:\n{summary_context}"
-                )
-            ),
-        ])
+        response = await invoke_llm_response(
+            llm,
+            [
+                SystemMessage(content=RETRIEVAL_SUMMARY_PROMPT),
+                HumanMessage(
+                    content=(
+                        f"Câu hỏi của nhân viên:\n{message}\n\n"
+                        f"Các đoạn trích đã tra cứu:\n{summary_context}"
+                    )
+                ),
+            ],
+            timeout_seconds=LLM_FALLBACK_TIMEOUT_SECONDS,
+        )
     except Exception:
         logger.exception("Failed to synthesize tool result")
         return None
@@ -501,11 +592,59 @@ async def build_tool_fallback_response(
 
 async def build_policy_search_fallback(llm: ChatOpenAI, message: str) -> Optional[dict]:
     """Return direct policy search results when the LLM fails to answer."""
-    search_result = await asyncio.to_thread(search_policies, message, 4)
+    search_fn = search_policies
+    if not await is_llm_endpoint_reachable():
+        search_fn = search_policies_lexical_only
+
+    try:
+        search_result = await asyncio.wait_for(
+            asyncio.to_thread(search_fn, message, 4),
+            timeout=POLICY_SEARCH_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(
+            "Policy search timed out after %ss; falling back to lexical search",
+            POLICY_SEARCH_TIMEOUT_SECONDS,
+        )
+        if search_fn == search_policies_lexical_only:
+            return None
+
+        try:
+            search_result = await asyncio.wait_for(
+                asyncio.to_thread(search_policies_lexical_only, message, 4),
+                timeout=POLICY_SEARCH_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            logger.warning(
+                "Lexical policy search also timed out after %ss",
+                POLICY_SEARCH_TIMEOUT_SECONDS,
+            )
+            return None
+
     normalized = search_result.strip()
     if not normalized or normalized == "Không tìm thấy tài liệu nào liên quan đến câu hỏi của bạn.":
         return None
     return await build_tool_fallback_response(llm, message, normalized)
+
+
+async def build_policy_search_fallback_without_llm(message: str) -> Optional[dict]:
+    """Return direct lexical policy results without invoking the LLM stack."""
+    try:
+        search_result = await asyncio.wait_for(
+            asyncio.to_thread(search_policies_lexical_only, message, 4),
+            timeout=POLICY_SEARCH_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(
+            "Lexical policy search timed out after %ss while LLM was unavailable",
+            POLICY_SEARCH_TIMEOUT_SECONDS,
+        )
+        return None
+
+    normalized = search_result.strip()
+    if not normalized or normalized == "Không tìm thấy tài liệu nào liên quan đến câu hỏi của bạn.":
+        return None
+    return build_offline_tool_fallback_response(message, normalized)
 
 
 def build_contract_unavailable_response(info_text: str) -> dict:
@@ -826,7 +965,6 @@ async def process_chat(
         dict with keys: 'response' (str), 'tool_call' (optional dict for GenUI)
     """
     base_llm = get_base_llm()
-    llm = base_llm.bind_tools(ALL_TOOLS)
     
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")
     logger.info(f"LLM Config: endpoint={settings.OPENAI_API_BASE_OAUTH}")
@@ -880,8 +1018,17 @@ async def process_chat(
     messages.append(HumanMessage(content=message))
 
     logger.info("Đang gửi yêu cầu đầu tiên tới LLM (Round 0)...")
+    if not await is_llm_endpoint_reachable():
+        logger.warning("Skipping primary LLM call because the endpoint is unreachable")
+        policy_fallback = await build_policy_search_fallback_without_llm(message)
+        if policy_fallback:
+            return policy_fallback
+        return build_ai_unavailable_response()
+
+    llm = base_llm.bind_tools(ALL_TOOLS)
+
     try:
-        response = await llm.ainvoke(messages)
+        response = await invoke_llm_response(llm, messages)
         logger.info(f"LLM Respond Round 0: tool_calls={bool(response.tool_calls)}")
     except Exception as exc:
         logger.error(f"LLM initial request failed/timed out: {exc}", exc_info=True)
@@ -1042,7 +1189,7 @@ async def process_chat(
 
         logger.info(f"Đang gửi kết quả tool về lại LLM (Round {round_index + 1})...")
         try:
-            response = await llm.ainvoke(messages)
+            response = await invoke_llm_response(llm, messages)
             logger.info(f"LLM Respond Round {round_index + 1}: tool_calls={bool(response.tool_calls)}")
         except Exception as exc:
             logger.error(f"LLM tool callback request failed/timed out: {exc}", exc_info=True)

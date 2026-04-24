@@ -1,6 +1,7 @@
 """Admin router: employee management and document upload."""
 
 import logging
+from pathlib import Path
 from typing import List
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
@@ -27,6 +28,7 @@ from app.auth.middleware import get_current_user, require_admin, create_access_t
 from app.services.hr_service import get_all_employees, get_employee_by_code
 from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries, delete_document_file
 from app.storage.minio_client import upload_file as minio_upload
+from app.storage.minio_client import delete_file as minio_delete
 
 router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -173,7 +175,7 @@ async def upload_document(
     current_user: EmployeeORM = Depends(require_admin),
 ):
     """Upload a .docx file: store in MinIO and ingest into ChromaDB."""
-    if not file.filename.endswith(".docx"):
+    if not file.filename or not file.filename.lower().endswith(".docx"):
         raise HTTPException(status_code=400, detail="Only .docx files are supported.")
 
     file_data = await file.read()
@@ -181,6 +183,7 @@ async def upload_document(
     local_path, stored_name = save_uploaded_document_locally(original_name, file_data)
     storage_targets = ["local"]
     warnings = []
+    uploaded_to_minio = False
 
     if stored_name != original_name:
         warnings.append(
@@ -190,11 +193,31 @@ async def upload_document(
     try:
         minio_upload(stored_name, file_data, content_type=file.content_type)
         storage_targets.append("minio")
+        uploaded_to_minio = True
     except Exception as exc:
         logger.warning("MinIO unavailable for %s: %s", stored_name, exc)
         warnings.append("MinIO is currently unavailable, so the file was stored in local storage only.")
 
-    chunk_count = ingest_document(local_path, stored_name)
+    try:
+        chunk_count = ingest_document(local_path, stored_name)
+    except Exception as exc:
+        logger.error("Knowledge base ingestion failed for %s: %s", stored_name, exc)
+
+        try:
+            Path(local_path).unlink(missing_ok=True)
+        except Exception as cleanup_exc:
+            logger.warning("Failed to rollback local upload %s: %s", local_path, cleanup_exc)
+
+        if uploaded_to_minio:
+            try:
+                minio_delete(stored_name)
+            except Exception as cleanup_exc:
+                logger.warning("Failed to rollback MinIO upload %s: %s", stored_name, cleanup_exc)
+
+        raise HTTPException(
+            status_code=500,
+            detail="The document upload was received, but ingestion into the knowledge base failed.",
+        ) from exc
 
     message = f"Document '{stored_name}' was uploaded and processed successfully."
     if warnings:

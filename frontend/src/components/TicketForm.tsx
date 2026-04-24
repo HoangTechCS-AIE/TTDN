@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { FormToolCall, submitTicket } from "@/lib/api";
 import { TICKET_TYPES } from "@/lib/hrms-domain";
+import { AlertCircle } from "lucide-react";
 
 interface TicketFormProps {
     toolCall: FormToolCall;
@@ -130,7 +131,7 @@ export default function TicketForm({ toolCall, onComplete, onCancel }: TicketFor
 
                     {error && (
                         <div className="md:col-span-2 flex items-center gap-2 rounded-2xl border border-error/20 bg-error/10 p-4 text-sm font-medium text-error">
-                            <span className="material-symbols-outlined text-[18px]">error</span>
+                            <AlertCircle size={18} strokeWidth={1.5} />
                             {error}
                         </div>
                     )}

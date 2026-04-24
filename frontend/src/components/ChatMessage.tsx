@@ -5,6 +5,7 @@ import { ToolCall } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import InlinePieChart from "@/components/InlinePieChart";
+import { Check, Copy, ThumbsUp, ThumbsDown } from "lucide-react";
 
 interface ChatMessageProps {
     role: "user" | "assistant";
@@ -199,9 +200,7 @@ export default function ChatMessage({
                         className="flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low"
                         title={copied ? "Copied" : "Copy"}
                     >
-                        <span className="material-symbols-outlined text-[15px]">
-                            {copied ? "check" : "content_copy"}
-                        </span>
+                        {copied ? <Check size={15} strokeWidth={1.5} /> : <Copy size={15} strokeWidth={1.5} />}
                     </button>
                     <button
                         onClick={() => setFeedback((value) => (value === "up" ? null : "up"))}
@@ -211,7 +210,7 @@ export default function ChatMessage({
                             }`}
                         title="Helpful"
                     >
-                        <span className="material-symbols-outlined text-[15px]">thumb_up</span>
+                        <ThumbsUp size={15} strokeWidth={1.5} />
                     </button>
                     <button
                         onClick={() => setFeedback((value) => (value === "down" ? null : "down"))}
@@ -221,7 +220,7 @@ export default function ChatMessage({
                             }`}
                         title="Not accurate"
                     >
-                        <span className="material-symbols-outlined text-[15px]">thumb_down</span>
+                        <ThumbsDown size={15} strokeWidth={1.5} />
                     </button>
                 </div>
             </div>

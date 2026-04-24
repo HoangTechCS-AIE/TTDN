@@ -23,6 +23,7 @@ from app.services.ticket_service import (
 router = APIRouter(prefix="/api/tickets", tags=["tickets"])
 
 
+@router.post("", response_model=TicketResponse, include_in_schema=False)
 @router.post("/", response_model=TicketResponse)
 async def submit_ticket(
     request: TicketCreateRequest,

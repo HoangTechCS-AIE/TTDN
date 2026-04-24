@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Paperclip, ArrowUp, FileText, X } from "lucide-react";
 
 interface ChatInputProps {
     onSend: (message: string, file?: File) => void;
@@ -73,19 +74,19 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
     return (
         <div className="flex w-full flex-col gap-2">
             {attachedFile && (
-                <div className="inline-flex max-w-[80%] items-center gap-2 self-start rounded-2xl border border-outline/70 bg-white px-3 py-2 text-[13px] text-on-surface shadow-sm animate-fade-in">
-                    <span className="material-symbols-outlined text-[17px] text-on-surface-variant">description</span>
+                <div className="inline-flex max-w-[80%] items-center gap-2 self-start rounded-2xl border border-gray-200 bg-white px-3 py-2 text-[13px] text-gray-800 shadow-sm animate-fade-in">
+                    <FileText size={17} className="text-gray-500" />
                     <span className="truncate font-medium">{attachedFile.name}</span>
                     <button
                         onClick={() => setAttachedFile(null)}
-                        className="ml-1 flex h-5 w-5 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-low focus:outline-none"
+                        className="ml-1 flex h-5 w-5 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none"
                     >
-                        <span className="material-symbols-outlined text-[14px]">close</span>
+                        <X size={14} />
                     </button>
                 </div>
             )}
 
-            <div className="flex w-full items-end gap-2 rounded-[24px] border border-outline/80 bg-white px-3 py-2 shadow-[0_12px_30px_rgba(17,24,39,0.06)] transition-all focus-within:border-outline focus-within:shadow-[0_14px_34px_rgba(17,24,39,0.08)]">
+            <div className="relative flex items-center w-full bg-white border border-gray-200 rounded-[28px] shadow-sm hover:shadow-md transition-shadow focus-within:shadow-md focus-within:border-gray-300">
                 <input
                     type="file"
                     ref={fileInputRef}
@@ -98,13 +99,13 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={disabled}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-low disabled:opacity-50"
+                    className="p-3.5 pl-4 px-3 text-gray-400 hover:text-gray-600 rounded-l-full flex-shrink-0 transition-colors disabled:opacity-50"
                     title="Attach .docx file"
                 >
-                    <span className="material-symbols-outlined text-[20px]">attach_file</span>
+                    <Paperclip size={18} />
                 </button>
 
-                <div className="flex min-h-[40px] flex-1 items-center py-1">
+                <div className="flex min-h-[40px] flex-1 items-center py-3">
                     <label className="sr-only" htmlFor="chat-input">Message ChatHRMS</label>
                     <textarea
                         id="chat-input"
@@ -112,9 +113,9 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                         value={value}
                         onChange={(e) => setValue(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder={placeholder || (attachedFile ? "Add a message about this document..." : "Message ChatHRMS...")}
+                        placeholder={placeholder || (attachedFile ? "Add a message about this document..." : "Ask ChatHRMS anything...")}
                         rows={1}
-                        className="flex w-full resize-none items-center overflow-hidden border-none bg-transparent px-1 text-[14px] leading-6 text-on-surface outline-none placeholder:text-on-surface-variant focus:ring-0"
+                        className="flex w-full resize-none items-center overflow-hidden border-none bg-transparent px-1 text-[15px] leading-6 text-gray-800 outline-none placeholder:text-gray-400 focus:ring-0"
                         style={{ minHeight: "24px", maxHeight: "180px" }}
                     />
                 </div>
@@ -122,12 +123,12 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                 <button
                     onClick={handleSubmit}
                     disabled={disabled || (!value.trim() && !attachedFile)}
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${(value.trim() || attachedFile) && !disabled
-                        ? "bg-primary text-on-primary shadow-sm hover:opacity-90 active:scale-95"
-                        : "bg-surface-container-low text-on-surface-variant/40"
+                    className={`p-2 mr-2 rounded-full flex-shrink-0 transition-all duration-200 flex items-center justify-center ${(value.trim() || attachedFile) && !disabled
+                            ? "bg-black text-white hover:bg-gray-800 shadow-sm active:scale-95"
+                            : "bg-gray-100 text-gray-400"
                         }`}
                 >
-                    <span className="material-symbols-outlined text-[18px]">arrow_upward</span>
+                    <ArrowUp size={18} strokeWidth={2.5} />
                 </button>
             </div>
         </div>

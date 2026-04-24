@@ -24,6 +24,7 @@ import TypingIndicator from "@/components/TypingIndicator";
 import MyTicketsPanel from "@/components/MyTicketsPanel";
 import { APP_NAME } from "@/lib/app-config";
 import { TICKET_STATUSES } from "@/lib/hrms-domain";
+import { FileCheck, User, CalendarX, History, Bot, Sidebar, X, SquarePen, Search, Ticket, Shield, MoreHorizontal, PinOff, Pin, Trash2, Menu } from "lucide-react";
 
 interface Message {
     id: string;
@@ -34,22 +35,22 @@ interface Message {
 
 const QUICK_PROMPTS = [
     {
-        icon: "policy",
+        icon: <FileCheck size={18} className="text-gray-600" />,
         title: "Policy lookup",
         description: "What is the holiday bonus policy?",
     },
     {
-        icon: "badge",
+        icon: <User size={18} className="text-gray-600" />,
         title: "Employee profile",
         description: "Show me my contract details",
     },
     {
-        icon: "event_busy",
+        icon: <CalendarX size={18} className="text-gray-600" />,
         title: "Leave request",
         description: "I want to create a leave request",
     },
     {
-        icon: "schedule",
+        icon: <History size={18} className="text-gray-600" />,
         title: "Attendance support",
         description: "I forgot to check in yesterday",
     },
@@ -96,6 +97,7 @@ export default function ChatPage() {
     }, [messages, loading, activeForm]);
 
     useEffect(() => {
+        /* eslint-disable react-hooks/set-state-in-effect */
         if (!pinnedSessionsStorageKey) {
             setPinnedSessionIds([]);
             return;
@@ -113,6 +115,7 @@ export default function ChatPage() {
         } catch {
             setPinnedSessionIds([]);
         }
+        /* eslint-enable react-hooks/set-state-in-effect */
     }, [pinnedSessionsStorageKey]);
 
     useEffect(() => {
@@ -124,9 +127,11 @@ export default function ChatPage() {
     }, [pinnedSessionIds, pinnedSessionsStorageKey]);
 
     useEffect(() => {
+        /* eslint-disable react-hooks/set-state-in-effect */
         setPinnedSessionIds((currentPinnedIds) =>
             currentPinnedIds.filter((id) => sessions.some((session) => session.id === id))
         );
+        /* eslint-enable react-hooks/set-state-in-effect */
     }, [sessions]);
 
     useEffect(() => {
@@ -394,12 +399,9 @@ export default function ChatPage() {
                 >
                     {desktopSidebarOpen ? (
                         <div className="min-w-0">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                Workspace
-                            </p>
-                            <div className="mt-1 flex items-center gap-3">
+                            <div className="flex items-center gap-3">
                                 <div className="flex h-9 w-9 items-center justify-center rounded-2xl border border-outline/70 bg-white text-on-surface shadow-sm">
-                                    <span className="material-symbols-outlined text-[18px]">workspaces</span>
+                                    <Bot size={18} strokeWidth={1.5} />
                                 </div>
                                 <div className="min-w-0">
                                     <p className="truncate text-[15px] font-semibold tracking-tight text-on-surface">
@@ -416,7 +418,7 @@ export default function ChatPage() {
                             title="Expand sidebar"
                             aria-label="Expand sidebar"
                         >
-                            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'wght' 300" }}>view_sidebar</span>
+                            <Sidebar size={15} strokeWidth={1.5} />
                         </button>
                     )}
 
@@ -426,14 +428,14 @@ export default function ChatPage() {
                             className="flex h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:hidden"
                             aria-label="Close sidebar"
                         >
-                            <span className="material-symbols-outlined text-[19px]">close</span>
+                            <X size={19} strokeWidth={1.5} />
                         </button>
                         <button
                             onClick={() => setDesktopSidebarOpen(false)}
                             className="hidden h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:flex"
                             title="Collapse sidebar"
                         >
-                            <span className="material-symbols-outlined text-[15px]" style={{ fontVariationSettings: "'wght' 300" }}>view_sidebar</span>
+                            <Sidebar size={15} strokeWidth={1.5} />
                         </button>
                     </div>
                 </div>
@@ -443,44 +445,29 @@ export default function ChatPage() {
                         }`}
                 >
                     <div className={`space-y-2 ${!desktopSidebarOpen ? "items-center" : ""}`}>
-                        {desktopSidebarOpen && (
-                            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                Primary action
-                            </p>
-                        )}
                         <button
                             onClick={handleNewChat}
-                            className={`flex items-center rounded-2xl bg-primary text-on-primary shadow-sm transition hover:opacity-95 ${desktopSidebarOpen ? "w-full justify-between px-4 py-3" : "mx-auto h-11 w-11 justify-center rounded-2xl"
+                            className={`flex items-center rounded-2xl bg-[#EBEBEB] text-gray-900 transition hover:bg-gray-300 ${desktopSidebarOpen ? "w-full px-4 py-3" : "mx-auto h-11 w-11 justify-center rounded-2xl"
                                 }`}
                             title={!desktopSidebarOpen ? "New chat" : undefined}
                         >
                             <div className={`flex items-center ${desktopSidebarOpen ? "gap-2.5" : ""}`}>
-                                <span className="material-symbols-outlined text-[18px]">edit_square</span>
+                                <SquarePen size={18} strokeWidth={1.5} />
                                 <span className={`text-[14px] font-medium ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
                                     New chat
                                 </span>
                             </div>
-                            {desktopSidebarOpen && (
-                                <span className="text-[12px] text-white/70">Start fresh</span>
-                            )}
                         </button>
                     </div>
 
-                    <div className="space-y-2">
-                        {desktopSidebarOpen && (
-                            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                Workspace modules
-                            </p>
-                        )}
-
-                        <button
-                            className={`flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
-                                }`}
-                            title={!desktopSidebarOpen ? "Search" : undefined}
-                        >
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">search</span>
-                            <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>Search</span>
-                        </button>
+                    <div className="space-y-2">                        <button
+                        className={`flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
+                            }`}
+                        title={!desktopSidebarOpen ? "Search" : undefined}
+                    >
+                        <Search size={18} strokeWidth={1.5} className="text-on-surface-variant" />
+                        <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>Search</span>
+                    </button>
 
                         <button
                             onClick={() => setTicketsPanelOpen(true)}
@@ -490,9 +477,7 @@ export default function ChatPage() {
                                 } ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"}`}
                             title={!desktopSidebarOpen ? "My Tickets" : undefined}
                         >
-                            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
-                                confirmation_number
-                            </span>
+                            <Ticket size={18} strokeWidth={1.5} className="text-on-surface-variant" />
                             <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
                                 My Tickets
                             </span>
@@ -505,9 +490,7 @@ export default function ChatPage() {
                                     }`}
                                 title={!desktopSidebarOpen ? "Admin Panel" : undefined}
                             >
-                                <span className="material-symbols-outlined text-[18px] text-primary">
-                                    admin_panel_settings
-                                </span>
+                                <Shield size={18} strokeWidth={1.5} className="text-primary" />
                                 <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
                                     Admin Panel
                                 </span>
@@ -579,7 +562,7 @@ export default function ChatPage() {
                                                     aria-haspopup="menu"
                                                     aria-expanded={isMenuOpen}
                                                 >
-                                                    <span className="material-symbols-outlined text-[16px]">more_horiz</span>
+                                                    <MoreHorizontal size={16} strokeWidth={1.5} />
                                                 </button>
 
                                                 {isMenuOpen && (
@@ -591,9 +574,7 @@ export default function ChatPage() {
                                                             }}
                                                             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-on-surface transition hover:bg-surface-container-low"
                                                         >
-                                                            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
-                                                                {isPinned ? "keep_off" : "keep"}
-                                                            </span>
+                                                            {isPinned ? <PinOff size={16} strokeWidth={1.5} className="text-on-surface-variant" /> : <Pin size={16} strokeWidth={1.5} className="text-on-surface-variant" />}
                                                             <span>{isPinned ? "Unpin" : "Pin"}</span>
                                                         </button>
                                                         <button
@@ -603,9 +584,7 @@ export default function ChatPage() {
                                                             }}
                                                             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-[#c13d62] transition hover:bg-[#fff1f5]"
                                                         >
-                                                            <span className="material-symbols-outlined text-[16px] text-[#c13d62]">
-                                                                delete
-                                                            </span>
+                                                            <Trash2 size={16} strokeWidth={1.5} className="text-[#c13d62]" />
                                                             <span>Delete</span>
                                                         </button>
                                                     </div>
@@ -667,18 +646,13 @@ export default function ChatPage() {
                                 className="absolute left-0 flex h-9 w-9 items-center justify-center rounded-xl text-on-surface transition hover:bg-black/[0.04] md:hidden"
                                 aria-label="Open sidebar"
                             >
-                                <span className="material-symbols-outlined text-[20px]">menu</span>
+                                <Menu size={20} strokeWidth={1.5} />
                             </button>
 
-                            <div className={`${messageColumnWidthClass} mx-auto min-w-0`}>
-                                <div className="min-w-0">
-                                    <p className="truncate text-[14px] font-semibold tracking-tight text-on-surface">
-                                        {currentConversationTitle}
-                                    </p>
-                                    <p className="text-[11px] uppercase tracking-[0.18em] text-on-surface-variant">
-                                        HR assistant workspace
-                                    </p>
-                                </div>
+                            <div className="flex-1 flex items-center justify-center text-center">
+                                <h1 className="text-lg font-semibold tracking-wide text-gray-800">
+                                    {currentConversationTitle}
+                                </h1>
                             </div>
 
                             <button
@@ -695,35 +669,33 @@ export default function ChatPage() {
                     <div className={`${chatShellWidthClass} mx-auto`}>
                         <div className={`${messageColumnWidthClass} mx-auto flex flex-col gap-4`}>
                             {messages.length === 0 && (
-                                <div className="animate-fade-in pt-6 sm:pt-10">
-                                    <div className="max-w-2xl">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                            HR copilot
-                                        </p>
-                                        <h1 className="mt-3 text-[28px] font-semibold tracking-tight text-on-surface sm:text-[34px]">
-                                            Hello {user.full_name}, how can I help today?
-                                        </h1>
-                                        <p className="mt-3 text-[15px] leading-7 text-on-surface-variant">
+                                <div className="w-full max-w-3xl flex flex-col mt-12 md:mt-24 mx-auto animate-fade-in">
+                                    <div className="mb-8">
+                                        <h2 className="text-[11px] font-bold text-gray-500 tracking-widest uppercase mb-3 px-1">HR Copilot</h2>
+                                        <h3 className="text-3xl md:text-4xl font-semibold text-gray-900 leading-tight mb-4">
+                                            Hello {user.full_name}, <br /> how can I help today?
+                                        </h3>
+                                        <p className="text-gray-600 text-[15px]">
                                             Ask about policy, employee information, analytics, attendance, or start a ticket from one place.
                                         </p>
                                     </div>
 
-                                    <div className="mt-8 grid gap-3 md:grid-cols-2">
-                                        {QUICK_PROMPTS.map((prompt) => (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+                                        {QUICK_PROMPTS.map((prompt, idx) => (
                                             <button
-                                                key={prompt.title}
+                                                key={idx}
                                                 onClick={() => handleSend(prompt.description)}
-                                                className="rounded-2xl border border-outline/70 bg-white px-4 py-4 text-left shadow-sm transition hover:border-outline hover:bg-surface"
+                                                className="flex flex-col text-left p-4 bg-white rounded-2xl border border-gray-200 hover:border-gray-300 hover:shadow-sm transition-all group"
                                             >
-                                                <div className="flex items-center gap-2">
-                                                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                                                <div className="flex items-center gap-3 mb-2">
+                                                    <div className="p-1.5 bg-gray-50 rounded-lg text-gray-700 group-hover:bg-gray-100 transition-colors flex items-center justify-center">
                                                         {prompt.icon}
-                                                    </span>
-                                                    <span className="text-[14px] font-medium text-on-surface">
+                                                    </div>
+                                                    <span className="font-medium text-gray-900 text-[14px]">
                                                         {prompt.title}
                                                     </span>
                                                 </div>
-                                                <p className="mt-2 text-[13px] leading-6 text-on-surface-variant">
+                                                <p className="text-gray-500 text-[13px] pl-1">
                                                     {prompt.description}
                                                 </p>
                                             </button>

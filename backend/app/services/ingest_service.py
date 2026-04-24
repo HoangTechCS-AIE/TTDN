@@ -107,6 +107,21 @@ def chunk_text(text: str, source_name: str) -> List[dict]:
     ]
 
 
+def build_document_chunks(file_path: str | Path, source_name: str | None = None) -> List[dict]:
+    """Parse a document and enrich its chunks with stable KB metadata."""
+    path = Path(file_path)
+    resolved_path = str(path.resolve())
+    effective_source_name = source_name or path.name
+    text = parse_docx(str(path))
+    chunks = chunk_text(text, effective_source_name)
+
+    for chunk in chunks:
+        chunk["metadata"]["path"] = resolved_path
+        chunk["metadata"]["document_name"] = path.stem
+
+    return chunks
+
+
 def ensure_local_upload_dir() -> Path:
     """Create the local upload directory if it does not exist yet."""
     upload_dir = Path(settings.LOCAL_UPLOAD_DIR)
@@ -163,18 +178,10 @@ def load_local_policy_chunks() -> List[dict]:
     chunks = []
     for file_path in list_policy_documents():
         try:
-            text = parse_docx(str(file_path))
+            chunks.extend(build_document_chunks(file_path, file_path.name))
         except Exception as exc:
             logger.warning("Skipping unreadable policy file %s: %s", file_path, exc)
             continue
-
-        if not text.strip():
-            continue
-
-        for chunk in chunk_text(text, file_path.name):
-            chunk["metadata"]["path"] = str(file_path)
-            chunk["metadata"]["document_name"] = file_path.stem
-            chunks.append(chunk)
 
     return chunks
 
@@ -302,6 +309,49 @@ def get_vectorstore() -> Chroma:
     )
 
 
+def get_document_chunk_ids(vectorstore: Chroma, document_path: str) -> List[str]:
+    """Return all chunk IDs currently indexed for a given document path."""
+    result = vectorstore._collection.get(where={"path": document_path})
+    return [chunk_id for chunk_id in result.get("ids", []) if chunk_id]
+
+
+def upsert_document_chunks(
+    chunks: List[dict],
+    *,
+    vectorstore: Chroma | None = None,
+) -> int:
+    """Replace the indexed chunks for one document with the latest content."""
+    if not chunks:
+        return 0
+
+    store = vectorstore or get_vectorstore()
+    document_path = str(chunks[0]["metadata"]["path"])
+    existing_ids = get_document_chunk_ids(store, document_path)
+    if existing_ids:
+        store.delete(ids=existing_ids)
+
+    texts = [chunk["text"] for chunk in chunks]
+    metadatas = [chunk["metadata"] for chunk in chunks]
+    ids = [build_chunk_id(metadata) for metadata in metadatas]
+    store.add_texts(texts=texts, metadatas=metadatas, ids=ids)
+    return len(chunks)
+
+
+def delete_document_chunks(
+    document_path: str,
+    *,
+    vectorstore: Chroma | None = None,
+) -> int:
+    """Delete all indexed chunks that belong to one document."""
+    store = vectorstore or get_vectorstore()
+    existing_ids = get_document_chunk_ids(store, document_path)
+    if not existing_ids:
+        return 0
+
+    store.delete(ids=existing_ids)
+    return len(existing_ids)
+
+
 def ensure_policy_index_synced(force: bool = False) -> int:
     """Rebuild the Chroma collection when policy files or embedding backend change."""
     with POLICY_INDEX_LOCK:
@@ -338,18 +388,23 @@ def ensure_policy_index_synced(force: bool = False) -> int:
 
 def ingest_document(file_path: str, source_name: str) -> int:
     """Full pipeline: parse → chunk → embed → store in ChromaDB. Returns chunk count."""
-    text = parse_docx(file_path)
-    chunks = chunk_text(text, source_name)
+    chunks = build_document_chunks(file_path, source_name)
 
     if not chunks:
         return 0
 
     try:
-        # Rebuild from all known policy files so the shared KB stays consistent.
-        ensure_policy_index_synced(force=True)
+        upsert_document_chunks(chunks)
+        save_policy_index_state(build_policy_index_state())
     except Exception as exc:
-        # Uploaded files remain searchable through the local lexical fallback.
-        logger.warning("Vector ingestion unavailable for %s: %s", source_name, exc)
+        logger.warning("Incremental vector ingestion unavailable for %s: %s", source_name, exc)
+        try:
+            ensure_policy_index_synced(force=True)
+        except Exception as resync_exc:
+            logger.error("Full KB resync failed after ingesting %s: %s", source_name, resync_exc)
+            raise RuntimeError(
+                f"Unable to ingest '{source_name}' into the knowledge base."
+            ) from resync_exc
 
     return len(chunks)
 
@@ -361,6 +416,8 @@ def delete_document_file(filename: str) -> None:
 
     if not local_path.exists() or not local_path.is_file():
         raise FileNotFoundError(f"Document {filename} not found.")
+
+    document_path = str(local_path.resolve())
 
     # Remove local file
     try:
@@ -378,12 +435,17 @@ def delete_document_file(filename: str) -> None:
     except Exception as exc:
         logger.warning("MinIO deletion unavailable for %s: %s", filename, exc)
 
-    # Force resync of the vector collection (this drops it and rebuilds from remaining files)
     try:
-        ensure_policy_index_synced(force=True)
+        deleted_chunk_count = delete_document_chunks(document_path)
+        logger.info("Deleted %s KB chunks for %s", deleted_chunk_count, filename)
+        save_policy_index_state(build_policy_index_state())
     except Exception as exc:
-        logger.error("Failed to rebuild index after deleting %s: %s", filename, exc)
-        raise
+        logger.warning("Incremental KB deletion failed for %s: %s", filename, exc)
+        try:
+            ensure_policy_index_synced(force=True)
+        except Exception as resync_exc:
+            logger.error("Failed to rebuild index after deleting %s: %s", filename, resync_exc)
+            raise
 
 
 def ingest_all_from_directory(directory: str) -> dict:

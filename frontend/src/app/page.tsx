@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { APP_NAME } from "@/lib/app-config";
+import { Bot } from "lucide-react";
 
 export default function LoginPage() {
   const [employeeCode, setEmployeeCode] = useState("");
@@ -36,7 +37,7 @@ export default function LoginPage() {
       {/* Top Branding */}
       <header className="absolute top-0 left-0 w-full flex items-center justify-between px-6 py-6 z-50">
         <div className="flex items-center gap-2 font-bold tracking-tight">
-          <span className="material-symbols-outlined text-primary text-[28px]">smart_toy</span>
+          <Bot size={28} strokeWidth={1.5} className="text-primary" />
           <span className="text-xl text-primary">{APP_NAME}</span>
         </div>
       </header>
