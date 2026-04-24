@@ -1,6 +1,7 @@
 "use client";
 
 import { TicketResponse } from "@/lib/api";
+import { X } from "lucide-react";
 import {
     formatTicketStatus,
     getTicketReason,
@@ -53,7 +54,7 @@ export default function MyTicketsPanel({
                             onClick={onClose}
                             className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface"
                         >
-                            <span className="material-symbols-outlined text-[20px]">close</span>
+                            <X size={20} strokeWidth={1.5} />
                         </button>
                     </div>
                 </div>

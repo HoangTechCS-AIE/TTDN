@@ -17,6 +17,7 @@ sys.modules.setdefault("app.services.ingest_service", fake_ingest_service)
 
 fake_minio_client = ModuleType("app.storage.minio_client")
 fake_minio_client.upload_file = lambda *args, **kwargs: None
+fake_minio_client.delete_file = lambda *args, **kwargs: None
 sys.modules.setdefault("app.storage.minio_client", fake_minio_client)
 
 from app.routers.admin import delete_employee, update_employee

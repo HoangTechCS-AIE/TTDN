@@ -97,6 +97,25 @@ def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
     return [doc for _, doc in scored_chunks[:k]]
 
 
+def format_policy_documents(documents: List[Document]) -> str:
+    """Render retrieved policy documents into the standard LLM context format."""
+    if not documents:
+        return "Không tìm thấy tài liệu nào liên quan đến câu hỏi của bạn."
+
+    formatted_chunks = []
+    for i, doc in enumerate(documents, 1):
+        source = doc.metadata.get("document_name") or doc.metadata.get("source", "Unknown")
+        formatted_chunks.append(
+            f"--- Tài liệu {i} (Nguồn: {source}) ---\n{doc.page_content}"
+        )
+    return "\n\n".join(formatted_chunks)
+
+
+def search_policies_lexical_only(query: str, k: int = 6) -> str:
+    """Search only the local lexical index for a fast no-network fallback."""
+    return format_policy_documents(lexical_search_policies(query, k=k))
+
+
 def search_policies(query: str, k: int = 6) -> str:
     """Search ChromaDB and lexical fallback using Hybrid Search with RRF scoring.
 
@@ -130,14 +149,4 @@ def search_policies(query: str, k: int = 6) -> str:
     sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
     final_docs = [doc_map[chunk_id] for chunk_id, score in sorted_chunks[:k]]
 
-    if not final_docs:
-        return "Không tìm thấy tài liệu nào liên quan đến câu hỏi của bạn."
-
-    formatted_chunks = []
-    for i, doc in enumerate(final_docs, 1):
-        source = doc.metadata.get("document_name") or doc.metadata.get("source", "Unknown")
-        formatted_chunks.append(
-            f"--- Tài liệu {i} (Nguồn: {source}) ---\n{doc.page_content}"
-        )
-
-    return "\n\n".join(formatted_chunks)
+    return format_policy_documents(final_docs)

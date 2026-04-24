@@ -3,6 +3,7 @@
 ChatHRMS gồm:
 
 - `backend`: FastAPI + SQLite + ChromaDB
+- `minio`: object storage cho tài liệu upload
 - `frontend`: Next.js
 - `publics`: bộ tài liệu `.docx` được index vào knowledge base khi backend khởi động
 
@@ -42,12 +43,14 @@ Truy cập:
 
 - Frontend: `http://<server-ip>:3000`
 - Backend docs: `http://<server-ip>:8000/docs`
+- MinIO console: `http://<server-ip>:9001`
 
 ### 3. Xem log
 
 ```bash
 docker compose logs -f backend
 docker compose logs -f frontend
+docker compose logs -f minio
 ```
 
 ### 4. Dừng dịch vụ
@@ -75,6 +78,7 @@ Volume này giữ lại:
 - SQLite database
 - ChromaDB index
 - tài liệu upload từ admin
+- object storage của MinIO
 
 ## File Docker đã thêm
 
@@ -82,6 +86,14 @@ Volume này giữ lại:
 - `backend/Dockerfile`
 - `backend/requirements.txt`
 - `frontend/Dockerfile`
+
+## Ghi chú MinIO
+
+- Khi chạy backend trực tiếp trên host, giữ `MINIO_ENDPOINT=localhost:9000` trong `backend/.env`.
+- Khi chạy bằng Docker Compose, service `backend` được override sang `MINIO_ENDPOINT=minio:9000` tự động.
+- Tài khoản mặc định của MinIO trong stack local:
+  - username: `minioadmin`
+  - password: `minioadmin`
 
 ## Ghi chú deploy
 

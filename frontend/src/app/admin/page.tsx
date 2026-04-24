@@ -4,9 +4,42 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmployee, updateEmployee, deleteEmployee, updateTicketStatus, deleteDocument, Employee, TicketResponse, EmployeeCreateRequest, DocumentLibraryItem } from "@/lib/api";
-import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, getUserRoleBadgeClasses, getUserRoleLabel, isAdminRole, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
-import { formatTicketStatus, getTicketReason, getTicketStatusClasses, getTicketSummary, getTicketTypeLabel } from "@/lib/tickets";
+import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, isAdminRole, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
+import { getTicketTypeLabel } from "@/lib/tickets";
 import { APP_NAME } from "@/lib/app-config";
+import { X, LayoutDashboard, Users, Ticket, BookOpen, LogOut, MessageSquare } from 'lucide-react';
+import Dashboard from "@/components/admin/Dashboard";
+import Employees from "@/components/admin/Employees";
+import Tickets from "@/components/admin/Tickets";
+import KnowledgeBase from "@/components/admin/KnowledgeBase";
+
+interface NavItemProps {
+    active: boolean;
+    onClick: () => void;
+    icon: React.ReactNode;
+    label: string;
+    badge?: number;
+}
+
+function NavItem({ active, onClick, icon, label, badge }: NavItemProps) {
+    return (
+        <button
+            onClick={onClick}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${active
+                ? 'bg-gray-100 text-gray-900'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`}
+        >
+            <span className={active ? 'text-gray-900' : 'text-gray-400'}>{icon}</span>
+            <span className="flex-1 text-left">{label}</span>
+            {badge ? (
+                <span className="bg-red-100 text-red-600 text-xs font-semibold px-2 py-0.5 rounded-full">
+                    {badge}
+                </span>
+            ) : null}
+        </button>
+    );
+}
 
 function getEmployeeLabel(employeeId: number, employees: Employee[]) {
     const employee = employees.find((item) => item.id === employeeId);
@@ -56,7 +89,7 @@ export default function AdminPage() {
     const [loadingEmps, setLoadingEmps] = useState(true);
     const [loadingTickets, setLoadingTickets] = useState(true);
     const [loadingDocuments, setLoadingDocuments] = useState(true);
-    const [activeTab, setActiveTab] = useState<"employees" | "tickets" | "documents">("employees");
+    const [activeTab, setActiveTab] = useState<"dashboard" | "employees" | "tickets" | "documents">("dashboard");
     const [uploading, setUploading] = useState(false);
     const [updatingTicketId, setUpdatingTicketId] = useState<number | null>(null);
     const [uploadMsg, setUploadMsg] = useState("");
@@ -308,9 +341,9 @@ export default function AdminPage() {
     if (!user || !isAdmin) return null;
 
     return (
-        <div className="min-h-screen bg-surface text-on-surface font-inter flex flex-col">
+        <div className="flex h-screen bg-[#f5f5f5] font-sans antialiased text-gray-900 relative">
             {ticketNotice && (
-                <div className="fixed right-6 top-20 z-50 w-full max-w-md rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm shadow-lg">
+                <div className="absolute right-6 top-20 z-50 w-full max-w-md rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm shadow-lg">
                     <div className="flex items-start justify-between gap-4">
                         <div>
                             <p className="font-semibold text-amber-900">New Ticket</p>
@@ -321,7 +354,7 @@ export default function AdminPage() {
                             onClick={() => setTicketNotice("")}
                             className="rounded-full p-1 text-amber-700 transition-colors hover:bg-amber-100"
                         >
-                            <span className="material-symbols-outlined text-[18px]">close</span>
+                            <X size={18} strokeWidth={1.5} />
                         </button>
                     </div>
                     <button
@@ -337,343 +370,120 @@ export default function AdminPage() {
                 </div>
             )}
 
-            {/* Header */}
-            <header className="fixed top-0 w-full z-40 bg-surface/90 backdrop-blur-md border-b border-outline h-16">
-                <div className="flex justify-between items-center px-6 h-full max-w-6xl mx-auto">
-                    <div className="flex items-center gap-6">
-                        <span className="text-lg font-semibold tracking-tight text-on-surface">{APP_NAME}</span>
-                        <nav className="hidden md:flex gap-6 items-center">
-                            <span className="text-on-surface border-b-2 border-primary pb-1 font-medium text-sm mt-1">Dashboard</span>
-                        </nav>
-                    </div>
-                    <div className="flex items-center gap-4">
-                        <span className="text-sm font-medium mr-2">{user.full_name}</span>
-                        <button
-                            onClick={() => router.push("/chat")}
-                            className="bg-surface-container hover:bg-surface-container-high transition-colors text-on-surface text-sm font-medium px-4 py-2 rounded-lg"
-                        >
-                            Chat
-                        </button>
-                        <button
-                            onClick={() => { logout(); router.push("/"); }}
-                            className="text-on-surface-variant hover:text-on-surface transition-colors text-sm font-medium px-2"
-                        >
-                            Sign Out
-                        </button>
+            {/* Sidebar */}
+            <aside className="w-64 bg-white border-r border-gray-200 flex flex-col shrink-0">
+                <div className="h-16 flex items-center px-6 border-b border-gray-100">
+                    <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 bg-gray-900 text-white rounded-lg flex items-center justify-center font-bold text-lg">
+                            C
+                        </div>
+                        <span className="text-lg font-semibold tracking-tight">{APP_NAME}</span>
                     </div>
                 </div>
-            </header>
 
-            <main className="flex-1 w-full max-w-6xl mx-auto p-8 pt-28 space-y-12">
-                {/* Welcome Section */}
-                <section className="space-y-3 animate-fade-in">
-                    <h1 className="text-[2rem] font-bold tracking-tight text-on-surface">
-                        Good Morning, {user.full_name.split(' ').pop()}.
+                <div className="flex-1 py-6 flex flex-col gap-1 px-3 overflow-y-auto">
+                    <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-3">
+                        Admin Panel
+                    </div>
+                    <NavItem
+                        active={activeTab === 'dashboard'}
+                        onClick={() => setActiveTab('dashboard')}
+                        icon={<LayoutDashboard size={18} />}
+                        label="Dashboard Overview"
+                    />
+                    <NavItem
+                        active={activeTab === 'employees'}
+                        onClick={() => setActiveTab('employees')}
+                        icon={<Users size={18} />}
+                        label="Employee Directory"
+                    />
+                    <NavItem
+                        active={activeTab === 'tickets'}
+                        onClick={() => setActiveTab('tickets')}
+                        icon={<Ticket size={18} />}
+                        label="Ticket Management"
+                        badge={pendingTicketCount > 0 ? pendingTicketCount : undefined}
+                    />
+                    <NavItem
+                        active={activeTab === 'documents'}
+                        onClick={() => setActiveTab('documents')}
+                        icon={<BookOpen size={18} />}
+                        label="Knowledge Base"
+                    />
+                </div>
+
+                <div className="p-4 border-t border-gray-100 flex flex-col gap-1">
+                    <NavItem
+                        active={false}
+                        onClick={() => router.push("/chat")}
+                        icon={<MessageSquare size={18} />}
+                        label="Back to Chat"
+                    />
+                    <NavItem
+                        active={false}
+                        onClick={() => { logout(); router.push("/"); }}
+                        icon={<LogOut size={18} />}
+                        label="Sign Out"
+                    />
+                </div>
+            </aside>
+
+            {/* Main Content */}
+            <main className="flex-1 overflow-auto bg-[#fafafa]">
+                {/* Top Header */}
+                <header className="h-16 px-8 flex items-center justify-between border-b border-gray-200 bg-white sticky top-0 z-10">
+                    <h1 className="text-xl font-semibold capitalize tracking-tight">
+                        {activeTab === "documents" ? "Knowledge Base" : activeTab.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
                     </h1>
-                    <p className="text-on-surface-variant text-base">
-                        Manage your team and institutional knowledge with effortless clarity.
-                    </p>
-                </section>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Knowledge Base Upload */}
-                    <div className="lg:col-span-2 bg-surface rounded-[24px] p-8 border border-outline shadow-sm flex flex-col items-center justify-center text-center space-y-6 animate-fade-in group">
-                        <div className="w-14 h-14 rounded-full bg-surface-container flex items-center justify-center">
-                            <span className="material-symbols-outlined text-[28px] text-on-surface">folder_open</span>
-                        </div>
-                        <div className="space-y-2">
-                            <h2 className="text-[1.125rem] font-semibold text-on-surface">Knowledge Base</h2>
-                            <p className="text-on-surface-variant md:px-12 text-[15px]">
-                                Upload employee handbooks, policy documents, or contract templates.
-                            </p>
-                        </div>
-
-                        <label className="w-full max-w-md p-6 border border-dashed border-outline-variant rounded-2xl bg-surface-container-low flex flex-col items-center gap-2 cursor-pointer hover:bg-surface-container transition-colors group/drop">
-                            <span className="material-symbols-outlined text-on-surface-variant group-hover/drop:text-on-surface transition-colors">upload</span>
-                            <span className="text-[15px] font-medium text-on-surface-variant mt-1">
-                                {uploading ? "Processing knowledge base..." : "Choose a .docx file to upload"}
-                            </span>
-                            <input
-                                type="file"
-                                accept=".docx"
-                                onChange={handleUpload}
-                                disabled={uploading}
-                                className="hidden"
-                            />
-                        </label>
-                        {uploadMsg && (
-                            <p className="text-sm font-medium text-emerald-700 bg-emerald-50 px-4 py-2 rounded-xl">
-                                {uploadMsg}
-                            </p>
-                        )}
-                        {error && (
-                            <p className="text-sm font-medium text-error bg-error/10 px-4 py-2 rounded-xl">
-                                {error}
-                            </p>
-                        )}
-                    </div>
-
-                    {/* Insight Chips & Quick Stats */}
-                    <div className="flex flex-col gap-4 animate-fade-in" style={{ animationDelay: '0.1s' }}>
-                        <div className="bg-surface border border-outline shadow-sm rounded-[24px] p-8 flex flex-col justify-between h-full">
-                            <span className="text-xs font-semibold text-on-surface-variant">System Status</span>
-                            <h3 className="text-xl font-medium mt-6 text-on-surface leading-tight">Everything is optimized and secure.</h3>
-                            <div className="mt-8">
-                                <div className="rounded-xl bg-surface-container-low text-on-surface px-4 py-3 text-[15px] font-medium flex items-center gap-2">
-                                    <div className="w-2 h-2 rounded-full bg-emerald-500"></div> System Healthy
-                                </div>
-                                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[15px] font-medium text-amber-900">
-                                    {pendingTicketCount > 0
-                                        ? `${pendingTicketCount} ticket(s) waiting for review`
-                                        : "No pending tickets"}
-                                </div>
+                    <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm uppercase">
+                                {user.full_name.substring(0, 2)}
                             </div>
+                            <div className="text-sm font-medium">{user.full_name}</div>
                         </div>
                     </div>
+                </header>
+
+                <div className={activeTab === "tickets" || activeTab === "documents" ? "h-[calc(100vh-4rem)] overflow-hidden p-8" : "p-8 max-w-6xl mx-auto"}>
+                    {activeTab === 'dashboard' && <Dashboard setActiveTab={setActiveTab} employeeCount={employees.length} pendingTicketCount={pendingTicketCount} userFullName={user.full_name} />}
+                    {activeTab === 'employees' && <Employees employees={employees} openAddModal={openAddModal} openEditModal={openEditModal} handleDelete={handleDelete} getDeleteBlockReason={getDeleteBlockReason} loading={loadingEmps} />}
+                    {activeTab === 'tickets' && <Tickets tickets={tickets} getEmployeeLabel={(id) => getEmployeeLabel(id, employees)} handleTicketStatusChange={handleTicketStatusChange} updatingTicketId={updatingTicketId} loading={loadingTickets} formatTicketCreatedAt={formatTicketCreatedAt} />}
+                    {activeTab === 'documents' && <KnowledgeBase documents={documents} loading={loadingDocuments} uploading={uploading} uploadMsg={uploadMsg} error={error} handleUpload={handleUpload} handleDeleteDocument={handleDeleteDocument} getDocumentSourceLabel={getDocumentSourceLabel} formatBytes={formatBytes} />}
                 </div>
-
-                {/* Directory & Tickets */}
-                <section className="space-y-4 animate-fade-in" style={{ animationDelay: '0.2s' }}>
-                    <div className="px-1 border-b border-outline flex justify-between items-center pb-2">
-                        <div className="flex gap-6">
-                            <button
-                                onClick={() => setActiveTab('employees')}
-                                className={`pb-2 text-lg font-semibold transition-colors focus:outline-none ${activeTab === 'employees' ? 'border-b-2 border-primary text-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-                            >
-                                Employee Directory
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('tickets')}
-                                className={`pb-2 text-lg font-semibold transition-colors focus:outline-none ${activeTab === 'tickets' ? 'border-b-2 border-primary text-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-                            >
-                                <span className="inline-flex items-center gap-2">
-                                    Ticket Management
-                                    {pendingTicketCount > 0 && (
-                                        <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">
-                                            {pendingTicketCount}
-                                        </span>
-                                    )}
-                                </span>
-                            </button>
-                            <button
-                                onClick={() => setActiveTab('documents')}
-                                className={`pb-2 text-lg font-semibold transition-colors focus:outline-none ${activeTab === 'documents' ? 'border-b-2 border-primary text-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-                            >
-                                Document Library
-                            </button>
-                        </div>
-                        {activeTab === 'employees' && (
-                            <button onClick={openAddModal} className="text-sm font-medium bg-primary text-on-primary px-4 py-1.5 rounded-lg mb-1 flex items-center gap-1 hover:bg-primary/90 transition-colors shadow-sm">
-                                <span className="material-symbols-outlined text-[16px]">person_add</span> Add Employee
-                            </button>
-                        )}
-                    </div>
-
-                    <div className="bg-surface rounded-2xl border border-outline shadow-sm overflow-hidden">
-                        {activeTab === 'employees' && (
-                            loadingEmps ? (
-                                <div className="p-12 text-center text-sm font-medium text-on-surface-variant">Loading directory...</div>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Emp Code", "Full Name", "Department", "Position", "Role", ""].map((h) => (
-                                                    <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-outline">
-                                            {employees.map((emp) => (
-                                                <tr key={emp.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
-                                                    <td className="px-6 py-4 font-mono text-[13.5px] text-on-surface-variant">{emp.employee_code}</td>
-                                                    <td className="px-6 py-4 font-medium text-on-surface text-[15px]">{emp.full_name}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{emp.department || "-"}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{emp.position || "-"}</td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${getUserRoleBadgeClasses(emp.role)}`}>{getUserRoleLabel(emp.role)}</span>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-right whitespace-nowrap space-x-2 flex justify-end">
-                                                        <button onClick={() => openEditModal(emp)} className="text-on-surface-variant hover:text-primary transition-colors p-1" title="Edit">
-                                                            <span className="material-symbols-outlined text-[18px]">edit</span>
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDelete(emp)}
-                                                            disabled={Boolean(getDeleteBlockReason(emp))}
-                                                            className={`p-1 transition-colors ${getDeleteBlockReason(emp) ? "cursor-not-allowed text-on-surface-variant/40" : "text-on-surface-variant hover:text-error"}`}
-                                                            title={getDeleteBlockReason(emp) ?? "Delete"}
-                                                        >
-                                                            <span className="material-symbols-outlined text-[18px]">delete</span>
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {employees.length === 0 && (
-                                                <tr><td colSpan={6} className="p-8 text-center text-on-surface-variant text-sm">No employees found</td></tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        )}
-
-                        {activeTab === 'tickets' && (
-                            loadingTickets ? (
-                                <div className="p-12 text-center text-sm font-medium text-on-surface-variant">Loading tickets...</div>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["ID", "Employee", "Type", "Details", "Reason", "Status", "Created At", "Actions"].map((h) => (
-                                                    <th key={h} className={`py-4 whitespace-nowrap ${h === "ID" ? "pl-4 pr-2 w-12" : "px-6"}`}>{h}</th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-outline">
-                                            {tickets.map((tk) => (
-                                                <tr key={tk.id} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
-                                                    <td className="pl-4 pr-2 py-4 font-mono text-[13px] text-on-surface-variant w-12">#{tk.id}</td>
-                                                    <td className="px-6 py-4 text-on-surface text-[15px]">{getEmployeeLabel(tk.employee_id, employees)}</td>
-                                                    <td className="px-6 py-4 font-medium text-on-surface text-[15px] whitespace-nowrap">{getTicketTypeLabel(tk)}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">{getTicketSummary(tk)}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] min-w-[220px]">{getTicketReason(tk)}</td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${getTicketStatusClasses(tk.status)}`}>
-                                                            {formatTicketStatus(tk.status)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatTicketCreatedAt(tk.created_at)}</td>
-                                                    <td className="px-6 py-4">
-                                                        {tk.status === TICKET_STATUSES.submitted ? (
-                                                            <div className="flex items-center gap-2">
-                                                                <button
-                                                                    onClick={() => handleTicketStatusChange(tk.id, TICKET_STATUSES.approved)}
-                                                                    disabled={updatingTicketId === tk.id}
-                                                                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-                                                                >
-                                                                    Approve
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleTicketStatusChange(tk.id, TICKET_STATUSES.rejected)}
-                                                                    disabled={updatingTicketId === tk.id}
-                                                                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
-                                                                >
-                                                                    Reject
-                                                                </button>
-                                                            </div>
-                                                        ) : (
-                                                            <span className="text-xs text-on-surface-variant">Locked</span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {tickets.length === 0 && (
-                                                <tr><td colSpan={8} className="p-8 text-center text-on-surface-variant text-sm">No tickets found.</td></tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        )}
-
-                        {activeTab === 'documents' && (
-                            loadingDocuments ? (
-                                <div className="p-12 text-center text-sm font-medium text-on-surface-variant">Loading documents...</div>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead>
-                                            <tr className="bg-surface-container-low text-on-surface-variant text-[13px] uppercase tracking-wide font-semibold border-b border-outline">
-                                                {["Document Name", "Source", "Storage", "Size", "Last Updated", "Status", "Actions"].map((h) => (
-                                                    <th key={h} className="px-6 py-4 whitespace-nowrap">{h}</th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-outline">
-                                            {documents.map((doc) => (
-                                                <tr key={`${doc.source}-${doc.name}`} className="hover:bg-surface-container-low/50 transition-colors cursor-default">
-                                                    <td className="px-6 py-4 font-medium text-on-surface text-[15px]">{doc.name}</td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${doc.source === "uploaded" ? "bg-primary/10 text-primary" : "bg-surface-container text-on-surface-variant"}`}>
-                                                            {getDocumentSourceLabel(doc.source)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px]">
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {doc.storage_targets.map((target) => (
-                                                                <span key={target} className="rounded-full bg-surface-container px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
-                                                                    {target}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{formatBytes(doc.size_bytes)}</td>
-                                                    <td className="px-6 py-4 text-on-surface-variant text-[14.5px] whitespace-nowrap">{new Date(doc.modified_at).toLocaleString("en-US", {
-                                                        dateStyle: "medium",
-                                                        timeStyle: "short",
-                                                    })}</td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2.5 py-1 text-[11px] uppercase tracking-wider font-semibold rounded-md whitespace-nowrap ${doc.searchable ? "bg-emerald-100 text-emerald-800" : "bg-surface-container text-on-surface-variant"}`}>
-                                                            {doc.searchable ? "Ready" : "Pending"}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-6 py-4 text-right whitespace-nowrap">
-                                                        {doc.source === "uploaded" && (
-                                                            <button
-                                                                onClick={() => handleDeleteDocument(doc.name)}
-                                                                className="text-on-surface-variant hover:text-error transition-colors p-1 flex items-center justify-center rounded-lg hover:bg-error/10"
-                                                                title="Delete Document"
-                                                            >
-                                                                <span className="material-symbols-outlined text-[18px]">delete</span>
-                                                            </button>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {documents.length === 0 && (
-                                                <tr><td colSpan={7} className="p-8 text-center text-on-surface-variant text-sm">No documents in the knowledge base.</td></tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        )}
-                    </div>
-                </section>
             </main>
 
             {/* Employee Modal */}
             {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-container-highest/60 backdrop-blur-sm p-4">
-                    <div className="bg-surface rounded-[24px] w-full max-w-lg shadow-sm border border-outline overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
-                        <div className="px-6 py-4 border-b border-outline flex justify-between items-center bg-surface-container-lowest">
-                            <h3 className="text-lg font-semibold text-on-surface">{editingEmpId ? "Edit Employee" : "Add Employee"}</h3>
-                            <button type="button" onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors">
-                                <span className="material-symbols-outlined text-[20px]">close</span>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4">
+                    <div className="bg-white rounded-[24px] w-full max-w-lg shadow-sm border border-gray-200 overflow-hidden animate-in fade-in flex flex-col max-h-[90vh]">
+                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-white">
+                            <h3 className="text-lg font-semibold text-gray-900">{editingEmpId ? "Edit Employee" : "Add Employee"}</h3>
+                            <button type="button" onClick={() => setIsModalOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 transition-colors">
+                                <X size={20} strokeWidth={1.5} />
                             </button>
                         </div>
-                        <form onSubmit={handleSaveEmp} className="flex flex-col overflow-y-auto p-6 gap-5 bg-surface-container-lowest">
+                        <form onSubmit={handleSaveEmp} className="flex flex-col overflow-y-auto p-6 gap-5 bg-white">
                             <div className="grid grid-cols-2 gap-5">
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Employee Code</span>
-                                    <input required value={empForm.employee_code} onChange={e => setEmpForm(p => ({ ...p, employee_code: e.target.value }))} disabled={!!editingEmpId} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:opacity-50 disabled:bg-surface-container" />
+                                    <span className="text-[13px] font-semibold text-gray-900">Employee Code</span>
+                                    <input required value={empForm.employee_code} onChange={e => setEmpForm(p => ({ ...p, employee_code: e.target.value }))} disabled={!!editingEmpId} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-50 disabled:bg-gray-50" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Full Name</span>
-                                    <input required value={empForm.full_name} onChange={e => setEmpForm(p => ({ ...p, full_name: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
+                                    <span className="text-[13px] font-semibold text-gray-900">Full Name</span>
+                                    <input required value={empForm.full_name} onChange={e => setEmpForm(p => ({ ...p, full_name: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Department</span>
-                                    <input value={empForm.department} onChange={e => setEmpForm(p => ({ ...p, department: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
+                                    <span className="text-[13px] font-semibold text-gray-900">Department</span>
+                                    <input value={empForm.department} onChange={e => setEmpForm(p => ({ ...p, department: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">Position</span>
-                                    <input value={empForm.position} onChange={e => setEmpForm(p => ({ ...p, position: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" />
+                                    <span className="text-[13px] font-semibold text-gray-900">Position</span>
+                                    <input value={empForm.position} onChange={e => setEmpForm(p => ({ ...p, position: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
                                 </label>
                                 <label className="flex flex-col gap-1.5">
-                                    <span className="text-[13px] font-semibold text-on-surface">System Role</span>
-                                    <select value={empForm.role} onChange={e => setEmpForm(p => ({ ...p, role: e.target.value as EmployeeCreateRequest["role"] }))} className="px-3.5 py-2.5 rounded-xl border border-outline bg-surface text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all">
+                                    <span className="text-[13px] font-semibold text-gray-900">System Role</span>
+                                    <select value={empForm.role} onChange={e => setEmpForm(p => ({ ...p, role: e.target.value as EmployeeCreateRequest["role"] }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                                         {EMPLOYEE_ROLE_OPTIONS.map((option) => (
                                             <option key={option.value} value={option.value}>{option.label}</option>
                                         ))}
@@ -681,7 +491,7 @@ export default function AdminPage() {
                                 </label>
                             </div>
                             <div className="pt-2">
-                                <button type="submit" className="w-full bg-primary hover:bg-primary/90 text-on-primary font-medium py-2.5 rounded-xl transition-all shadow-sm active:scale-[0.98]">
+                                <button type="submit" className="w-full bg-gray-900 hover:bg-gray-800 text-white font-medium py-2.5 rounded-xl transition-all shadow-sm active:scale-[0.98]">
                                     {editingEmpId ? "Update" : "Create Employee"}
                                 </button>
                             </div>
