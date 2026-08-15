@@ -28,7 +28,12 @@ async def test_formatter_timeout_skips_translation_retry(monkeypatch, caplog):
     assert result == (
         "Tiếng Việt\nXin chao\n\nEnglish\nEnglish translation is temporarily unavailable."
     )
-    assert "Bilingual formatter timed out after 10s; skipping translation retry" in caplog.text
+    # Read the budget from the module: it is tuned against real model latency,
+    # so hardcoding it here would turn every retune into a false failure.
+    assert (
+        "Bilingual formatter timed out after "
+        f"{agent_module.LLM_FALLBACK_TIMEOUT_SECONDS}s; skipping translation retry"
+    ) in caplog.text
 
 
 @pytest.mark.asyncio
@@ -69,7 +74,10 @@ async def test_translation_timeout_logs_warning_without_exception(monkeypatch, c
         result = await agent_module.translate_to_english(object(), "Xin chao")
 
     assert result is None
-    assert "English translation fallback timed out after 10s" in caplog.text
+    assert (
+        "English translation fallback timed out after "
+        f"{agent_module.LLM_FALLBACK_TIMEOUT_SECONDS}s"
+    ) in caplog.text
     assert "English translation fallback failed" not in caplog.text
 
 

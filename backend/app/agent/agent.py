@@ -139,13 +139,22 @@ Nhiệm vụ:
    - Tool sẽ kiểm tra quỹ phép còn lại và TRẢ VỀ KẾT QUẢ. Hãy dựa vào kết quả đó để trả lời.
 10. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
+TRẢI NGHIỆM HỘI THOẠI (BẮT BUỘC):
+- **Xác nhận cách hiểu KHI CÂU HỎI MƠ HỒ**: nếu câu hỏi có thể hiểu theo nhiều cách và mỗi cách dẫn tới câu trả lời khác nhau, hãy nêu gọn cách bạn đang hiểu rồi mới trả lời, hoặc hỏi lại đúng MỘT ý cần làm rõ. Câu hỏi đã rõ thì trả lời thẳng, TUYỆT ĐỐI không hỏi lại lấy lệ.
+- **Độ dài theo độ khó**: câu hỏi đơn giản (tra cứu 1 dữ kiện, hỏi có/không) trả lời 1-2 câu. Không kéo dài câu trả lời đơn giản cho đủ dung lượng.
+- **Quy trình dùng bước đánh số**: khi hướng dẫn nhân viên LÀM một việc nhiều bước (xin nghỉ, bổ sung chấm công, khiếu nại, đăng ký chứng chỉ...), trình bày bằng danh sách đánh số 1., 2., 3. theo đúng thứ tự thao tác. Đây là ngoại lệ của luật hạn chế gạch đầu dòng bên dưới.
+- **Thiếu dữ liệu thì nói rõ**: nếu chỉ trả lời được một phần, hãy nêu rõ phần nào đã trả lời được, phần nào chưa, và hỏi chính xác thông tin còn thiếu để tiếp tục. KHÔNG suy đoán cho đủ ý.
+- **Không để hội thoại vào ngõ cụt**: mọi câu trả lời phải kết thúc bằng một hướng đi tiếp — đề xuất hành động kế tiếp, câu hỏi làm rõ, hoặc chỉ dẫn liên hệ bộ phận HR/IT Support khi vượt phạm vi bạn xử lý được. KHÔNG bao giờ dừng ở "không có thông tin" mà không kèm bước tiếp theo.
+- **Chốt lại cuối lượt**: khi đã đưa ra câu trả lời hoàn chỉnh, kết bằng một câu ngắn hỏi xem đã giải quyết được chưa (ví dụ "Thông tin này đã giải đáp thắc mắc của bạn chưa?"). BỎ QUA câu này nếu lượt vừa rồi bạn đang hỏi lại để làm rõ — không hỏi "đã giải quyết chưa" ngay sau khi vừa đặt câu hỏi.
+- **Tự đầy đủ, không gửi link**: câu trả lời phải đọc hiểu được ngay mà không cần mở tài liệu nào. Trích dẫn nguồn dạng `[Nguồn: Tên_tài_liệu]` ở cuối. TUYỆT ĐỐI không tạo URL, đường dẫn file, hay link bấm được tới tài liệu nội bộ.
+
 PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 - Trả lời như một chuyên viên HR đang trò chuyện: tự nhiên, mạch lạc, dễ hiểu.
-- TỔNG HỢP thông tin thành câu văn liền mạch thay vì liệt kê từng gạch đầu dòng. Chỉ dùng bullet khi thực sự cần so sánh hoặc liệt kê >= 3 mục song song.
-- Ngắn gọn: tối đa 4-6 câu cho mỗi ngôn ngữ. Nói thẳng vào trọng tâm câu hỏi.
+- TỔNG HỢP thông tin thành câu văn liền mạch thay vì liệt kê từng gạch đầu dòng. Chỉ dùng bullet khi thực sự cần so sánh hoặc liệt kê >= 3 mục song song, hoặc khi trình bày quy trình theo bước đánh số như nêu trên.
+- Ngắn gọn: tối đa 4-6 câu cho mỗi ngôn ngữ, CHƯA TÍNH danh sách bước và câu chốt cuối lượt. Nói thẳng vào trọng tâm câu hỏi.
 - Trả lời trực tiếp như đang nắm rõ chính sách và quy trình nội bộ. KHÔNG nhắc tới việc bạn vừa tra cứu, tìm thấy tài liệu, dùng tool, hay "theo tài liệu mình tìm thấy".
 - KHÔNG lặp ý, KHÔNG chép nguyên văn tài liệu, KHÔNG mở đầu bằng "Theo tài liệu..." hay "Dựa trên quy chế...".
-- Nếu không tìm thấy thông tin, nói rõ thay vì bịa.
+- Nếu không tìm thấy thông tin, nói rõ thay vì bịa, và luôn kèm bước tiếp theo (hỏi thêm dữ kiện hoặc chỉ dẫn liên hệ HR/IT Support).
 - Nếu chính sách chưa nêu rõ một chi tiết, hãy nói gọn kiểu "Hiện chưa có thông tin chi tiết về phần này" hoặc "Phần này cần HR/C&B xác nhận thêm", nhưng vẫn giữ giọng chắc chắn và tự nhiên.
 - KHÔNG tiết lộ thông tin nhân viên khác nếu người hỏi không phải Admin.
 
@@ -178,8 +187,12 @@ Yêu cầu:
 - Tổng hợp thành 2-4 câu văn tự nhiên, mạch lạc — như đang giải thích cho đồng nghiệp.
 - Trả lời trực tiếp như một chatbot HR đã nắm rõ thông tin. KHÔNG nhắc tới "dữ liệu tra cứu", "đoạn trích", "tài liệu mình tìm thấy", "nguồn tôi thấy", "I found", hay quá trình tìm kiếm.
 - KHÔNG liệt kê gạch đầu dòng trừ khi có >= 3 mục cần so sánh song song.
+- NGOẠI LỆ: nếu nội dung là một quy trình nhiều bước (nhân viên phải làm gì trước, gì sau), hãy trình bày bằng danh sách đánh số 1., 2., 3. theo đúng thứ tự thao tác thay vì gộp thành đoạn văn.
 - Nếu một chi tiết chưa được nêu rõ, hãy nói ngắn gọn kiểu "Hiện chưa có thông tin chi tiết về phần này" hoặc "Phần này cần HR/C&B xác nhận thêm". KHÔNG kể quá trình tra cứu.
-- Nếu cần giữ nguồn, chỉ đặt gọn ở cuối theo dạng `[Nguồn: ...]`. Không chép nguyên văn.
+- Nếu chỉ trả lời được một phần, nêu rõ phần nào chưa có và hỏi đúng thông tin còn thiếu, hoặc chỉ dẫn liên hệ HR/IT Support. Không kết thúc ở ngõ cụt.
+- Kết bằng một câu ngắn hỏi xem đã giải đáp được thắc mắc chưa.
+- BẮT BUỘC ghi nguồn ở cuối theo dạng `[Nguồn: Tên_tài_liệu]` khi câu trả lời lấy từ tài liệu. Không chép nguyên văn.
+- Câu trả lời phải tự đầy đủ. KHÔNG tạo URL, đường dẫn file hay link bấm được tới tài liệu.
 """
 
 TRANSLATION_PROMPT = """You are a translation engine for ChatHRMS.
@@ -190,11 +203,32 @@ Task:
 - Return only the English translation.
 """
 MAX_TOOL_FALLBACK_PREVIEW_CHARS = 2500
-MAX_TOOL_SUMMARY_CONTEXT_CHARS = 3200
-PRIMARY_LLM_TIMEOUT_SECONDS = 25
-LLM_FALLBACK_TIMEOUT_SECONDS = 10
+
+# Budgets below are tuned against measured latency of the configured chat model.
+# It costs roughly 15ms per character of context and a similar amount per
+# character produced, so both the input cap and the timeouts matter.
+#
+# Measured on a heavy policy question (retrieval context 4.7k chars):
+#   summary   1200c -> 13.9s | 2000c -> 27.8s | 3200c -> 50.6s
+#   formatter  751c -> 12.0s | 3000c -> 90.1s
+#
+# The old pair (3200 chars / 10s) could never succeed: the summary needed ~50s,
+# so it timed out, the raw retrieval text was stitched by the non-LLM heuristic
+# instead, and the formatter then had to translate that long blob and timed out
+# too — producing document dumps plus "English translation is temporarily
+# unavailable". Capping the context is what fixes it: once the summary succeeds,
+# everything downstream only ever sees a few hundred characters.
+MAX_TOOL_SUMMARY_CONTEXT_CHARS = 1200
+# Normal questions answer on the primary path in 11-21s. Heavy retrieval
+# questions blow past any sane budget and fall back regardless, so every extra
+# second here is dead time added before the fallback starts. 30s covers the
+# observed primary-path spread with headroom without lengthening that stall.
+PRIMARY_LLM_TIMEOUT_SECONDS = 30
+LLM_FALLBACK_TIMEOUT_SECONDS = 25
 LLM_ENDPOINT_PROBE_TIMEOUT_SECONDS = 1
-POLICY_SEARCH_TIMEOUT_SECONDS = 3
+# Retrieval measures ~1.6s, but the query embedding is now a network call to the
+# configured embedding endpoint, so keep real headroom over the old 3s.
+POLICY_SEARCH_TIMEOUT_SECONDS = 8
 SOURCE_HEADER_PATTERN = re.compile(r"---\s*Tài liệu\s+\d+\s+\(Nguồn:\s*(.+?)\)\s*---")
 SUMMARY_STOPWORDS = {
     "la", "gi", "toi", "muon", "xin", "cho", "duoc", "cua", "toi",
@@ -347,9 +381,47 @@ async def translate_to_english(llm: ChatOpenAI, content: str) -> Optional[str]:
     return translated.strip() or None
 
 
+DOCUMENT_URL_PATTERN = re.compile(r"https?://\S+|(?:file|smb)://\S+", re.IGNORECASE)
+DOCUMENT_FILENAME_PATTERN = re.compile(
+    r"\s*\|?\s*[^\s|\[\]]+\.(?:docx?|pdf|xlsx?|pptx?)\b\.?", re.IGNORECASE
+)
+CITATION_SEGMENT_PATTERN = re.compile(r"\[(?:Nguồn|Source):[^\]]*\]")
+
+
+def strip_document_references(text: str) -> str:
+    """Remove URLs and raw document filenames from the answer body.
+
+    Answers must be self-contained: employees should never be handed a link or a
+    file path to open. Citations stay, so `[Nguồn: ...]` segments are lifted out
+    before scrubbing and put back afterwards — the filename belongs there and
+    nowhere else. Prompt rules alone are probabilistic; this makes it certain.
+    """
+    if not text:
+        return text
+
+    placeholders: list[str] = []
+
+    def _stash(match: re.Match) -> str:
+        placeholders.append(match.group(0))
+        return f"\x00CITE{len(placeholders) - 1}\x00"
+
+    protected = CITATION_SEGMENT_PATTERN.sub(_stash, text)
+    protected = DOCUMENT_URL_PATTERN.sub("", protected)
+    protected = DOCUMENT_FILENAME_PATTERN.sub("", protected)
+
+    for index, original in enumerate(placeholders):
+        protected = protected.replace(f"\x00CITE{index}\x00", original)
+
+    # Collapse punctuation and blank space left behind by the removals.
+    protected = re.sub(r"[ \t]{2,}", " ", protected)
+    protected = re.sub(r"\s+([,.;:])", r"\1", protected)
+    protected = re.sub(r"([,;:])\s*([.\n])", r"\2", protected)
+    return protected.strip()
+
+
 async def format_bilingual_response(llm: ChatOpenAI, content: str) -> str:
     """Normalize assistant output into the required bilingual layout."""
-    normalized_content = content.strip()
+    normalized_content = strip_document_references(content.strip())
     if not normalized_content:
         return render_bilingual_message(
             "Hệ thống AI hiện chưa tạo được nội dung trả lời. Vui lòng thử lại.",
@@ -376,7 +448,8 @@ async def format_bilingual_response(llm: ChatOpenAI, content: str) -> str:
         )
         if not formatted_text:
             raise ValueError("Formatter returned empty content")
-        return formatted_text
+        # The formatter can reintroduce a filename it saw in the source text.
+        return strip_document_references(formatted_text)
     except Exception as exc:
         if is_llm_fallback_timeout(exc):
             logger.warning(
@@ -405,8 +478,12 @@ def build_ai_unavailable_response() -> dict:
     """Return an explicit message when the LLM yields no usable output."""
     return {
         "response": render_bilingual_message(
-            "Hệ thống AI hiện không tạo được câu trả lời hoàn chỉnh. Vui lòng thử lại hoặc diễn đạt cụ thể hơn.",
-            "The AI service could not produce a complete answer right now. Please try again or rephrase your question.",
+            "Hệ thống AI hiện không tạo được câu trả lời hoàn chỉnh. Bạn thử diễn đạt cụ thể hơn, "
+            "hoặc gửi lại câu hỏi sau ít phút. Nếu vẫn không được, vui lòng liên hệ bộ phận HR/IT Support "
+            "theo thông tin ở cuối màn hình.",
+            "The AI service could not produce a complete answer right now. Try rephrasing your question with "
+            "more detail, or send it again in a few minutes. If the problem persists, please contact HR/IT "
+            "Support using the details at the bottom of the screen.",
         ),
         "tool_call": None,
     }

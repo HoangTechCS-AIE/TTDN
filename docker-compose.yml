@@ -1,11 +1,15 @@
+# All host-side ports and MinIO credentials come from the root .env file.
+# That file is the single source of truth — see .env_example for the template.
+# Nothing below should repeat a port or a credential as a literal.
+
 services:
   minio:
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
       - "${MINIO_API_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
@@ -19,7 +23,16 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      # Container-to-container address. 9000 here is MinIO's *internal* port and
+      # is unrelated to MINIO_API_PORT, which only controls the host-side publish.
       MINIO_ENDPOINT: minio:9000
+      # Same credentials the minio service was started with, so they are defined once.
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      # Derived from FRONTEND_PORT so the browser origin always matches the
+      # published port. Set CORS_ALLOW_ORIGINS in the root .env to override with
+      # a real domain when deploying behind a public hostname.
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:${FRONTEND_PORT:-3000},http://127.0.0.1:${FRONTEND_PORT:-3000}}
     restart: unless-stopped
     depends_on:
       minio:
@@ -45,6 +58,13 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      # NEXT_PUBLIC_* values are inlined into the JS bundle at build time, so they
+      # must be passed as build args rather than runtime environment. Next.js gives
+      # process.env higher precedence than .env.local, so these win inside Docker.
+      args:
+        NEXT_PUBLIC_API_PORT: ${BACKEND_PORT:-8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_API_PROTOCOL: ${NEXT_PUBLIC_API_PROTOCOL:-}
     restart: unless-stopped
     depends_on:
       backend:

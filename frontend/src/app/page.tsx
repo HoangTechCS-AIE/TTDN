@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { APP_NAME } from "@/lib/app-config";
+import { APP_NAME, SUPPORT_HREF, SUPPORT_LABEL } from "@/lib/app-config";
 import { Bot } from "lucide-react";
 
 export default function LoginPage() {
@@ -79,7 +79,16 @@ export default function LoginPage() {
 
           <div className="text-center mt-6">
             <p className="text-sm font-medium text-on-surface-variant">
-              Need help? <a href="#" className="underline hover:text-primary">Contact IT Support</a>
+              {SUPPORT_HREF ? (
+                <>
+                  Need help?{" "}
+                  <a href={SUPPORT_HREF} className="underline hover:text-primary">
+                    Contact {SUPPORT_LABEL}
+                  </a>
+                </>
+              ) : (
+                <>Need help? Contact {SUPPORT_LABEL}.</>
+              )}
             </p>
           </div>
         </form>

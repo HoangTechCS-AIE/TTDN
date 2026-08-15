@@ -187,12 +187,19 @@ def load_local_policy_chunks() -> List[dict]:
 
 
 def get_embedding_backend_signature() -> str:
-    """Return a stable signature for the configured embedding backend."""
+    """Return a stable signature for the configured embedding backend.
+
+    Stored in the index manifest and compared on startup: whenever this string
+    changes, ensure_policy_index_synced() rebuilds the collection. Dimensions are
+    part of it because changing them yields vectors the existing collection
+    cannot hold.
+    """
     provider = settings.EMBEDDING_PROVIDER
     if provider == "openai":
-        base_url = settings.OPENAI_EMBEDDING_API_BASE_OAUTH or settings.OPENAI_API_BASE_OAUTH
-        model = settings.OPENAI_EMBEDDING_MODEL_OAUTH
-        return f"openai::{base_url}::{model}"
+        base_url = settings.EMBEDDING_BASE_URL or settings.OPENAI_API_BASE_OAUTH
+        model = settings.EMBEDDING_MODEL
+        dims = settings.EMBEDDING_DIMENSIONS or "native"
+        return f"openai::{base_url}::{model}::{dims}"
     return f"local::{LOCAL_EMBEDDING_MODEL_NAME}"
 
 
@@ -290,11 +297,16 @@ def list_document_library_entries() -> List[dict]:
 def get_embeddings() -> Embeddings:
     """Get the configured embedding implementation."""
     if settings.EMBEDDING_PROVIDER == "openai":
-        return OpenAIEmbeddings(
-            model=settings.OPENAI_EMBEDDING_MODEL_OAUTH,
-            api_key=settings.OPENAI_EMBEDDING_API_KEY_OAUTH or settings.OPENAI_API_KEY_OAUTH,
-            base_url=settings.OPENAI_EMBEDDING_API_BASE_OAUTH or settings.OPENAI_API_BASE_OAUTH,
-        )
+        kwargs = {
+            "model": settings.EMBEDDING_MODEL,
+            "api_key": settings.EMBEDDING_API_KEY or settings.OPENAI_API_KEY_OAUTH,
+            "base_url": settings.EMBEDDING_BASE_URL or settings.OPENAI_API_BASE_OAUTH,
+        }
+        # Only forward `dimensions` when configured — models that do not support
+        # shortening reject the parameter outright.
+        if settings.EMBEDDING_DIMENSIONS:
+            kwargs["dimensions"] = settings.EMBEDDING_DIMENSIONS
+        return OpenAIEmbeddings(**kwargs)
 
     return LocalMiniLMEmbeddings()
 

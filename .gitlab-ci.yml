@@ -33,12 +33,28 @@ backend_compile:
   script:
     - python -m compileall backend
 
+backend_test:
+  stage: verify
+  image: python:3.11-slim
+  before_script:
+    - python -m pip install --upgrade pip
+    - python -m pip install -r backend/requirements-dev.txt
+    - cd backend
+  script:
+    - python -m pytest -q --junitxml=report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: backend/report.xml
+    expire_in: 1 week
+
 deploy_production:
   stage: deploy
   image: alpine:3.20
   needs:
     - frontend_build
     - backend_compile
+    - backend_test
   resource_group: chathrms-production
   before_script:
     - test -n "$DEPLOY_HOST"

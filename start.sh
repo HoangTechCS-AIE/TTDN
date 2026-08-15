@@ -8,7 +8,22 @@ ulimit -n 65536
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
 BACKEND_DIR="$REPO_ROOT/backend"
 FRONTEND_DIR="$REPO_ROOT/frontend"
-BACKEND_BIN="/home/hahoang/miniconda3/envs/chathrms/bin/uvicorn"
+
+# Ports come from the root .env so Docker and the host scripts agree.
+# An already-exported shell variable still wins, e.g. BACKEND_PORT=9999 ./start.sh
+# shellcheck source=scripts/load-env.sh
+source "$REPO_ROOT/scripts/load-env.sh"
+load_root_env "$REPO_ROOT/.env"
+
+BACKEND_PORT="${BACKEND_PORT:-8000}"
+FRONTEND_PORT="${FRONTEND_PORT:-3000}"
+
+# Next.js inlines NEXT_PUBLIC_* from the real environment, which outranks
+# frontend/.env.local — this keeps the browser pointed at BACKEND_PORT.
+export NEXT_PUBLIC_API_PORT="$BACKEND_PORT"
+
+# Override with UVICORN_BIN=... if your interpreter lives elsewhere.
+BACKEND_BIN="${UVICORN_BIN:-$(command -v uvicorn || echo uvicorn)}"
 
 # Bind host: 0.0.0.0 = cho phép truy cập từ mạng LAN
 BIND_HOST="0.0.0.0"
@@ -101,22 +116,22 @@ trap cleanup SIGINT SIGTERM
 
 start_backend() {
     local existing_pid
-    existing_pid="$(get_listen_pid 8000)"
+    existing_pid="$(get_listen_pid "$BACKEND_PORT")"
 
-    echo "📦 Khởi chạy Backend tại Port 8000..."
+    echo "📦 Khởi chạy Backend tại Port $BACKEND_PORT..."
 
     if [[ -n "$existing_pid" ]]; then
         if is_chathrms_backend "$existing_pid"; then
-            echo "ℹ️ Backend ChatHRMS đã chạy sẵn trên port 8000 (PID $existing_pid), sẽ reuse."
+            echo "ℹ️ Backend ChatHRMS đã chạy sẵn trên port $BACKEND_PORT (PID $existing_pid), sẽ reuse."
             return
         fi
 
-        abort_startup "Port 8000 đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
+        abort_startup "Port $BACKEND_PORT đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
     fi
 
     (
         cd "$BACKEND_DIR" || exit 1
-        "$BACKEND_BIN" app.main:app --host "$BIND_HOST" --port 8000
+        "$BACKEND_BIN" app.main:app --host "$BIND_HOST" --port "$BACKEND_PORT"
     ) &
     BACKEND_PID=$!
     STARTED_BACKEND=1
@@ -129,22 +144,22 @@ start_backend() {
 
 start_frontend() {
     local existing_pid
-    existing_pid="$(get_listen_pid 3000)"
+    existing_pid="$(get_listen_pid "$FRONTEND_PORT")"
 
-    echo "🎨 Khởi chạy Frontend tại Port 3000..."
+    echo "🎨 Khởi chạy Frontend tại Port $FRONTEND_PORT..."
 
     if [[ -n "$existing_pid" ]]; then
         if is_chathrms_frontend "$existing_pid"; then
-            echo "ℹ️ Frontend ChatHRMS đã chạy sẵn trên port 3000 (PID $existing_pid), sẽ reuse."
+            echo "ℹ️ Frontend ChatHRMS đã chạy sẵn trên port $FRONTEND_PORT (PID $existing_pid), sẽ reuse."
             return
         fi
 
-        abort_startup "Port 3000 đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
+        abort_startup "Port $FRONTEND_PORT đang bị tiến trình khác chiếm (PID $existing_pid): $(get_process_cmd "$existing_pid")"
     fi
 
     (
         cd "$FRONTEND_DIR" || exit 1
-        npm run start -- --hostname "$BIND_HOST"
+        npm run start -- --hostname "$BIND_HOST" --port "$FRONTEND_PORT"
     ) &
     FRONTEND_PID=$!
     STARTED_FRONTEND=1
@@ -162,12 +177,12 @@ echo "=================================================="
 echo "✅ Hệ thống đã sẵn sàng!"
 echo ""
 echo "  📌 Truy cập cục bộ (local):"
-echo "     Frontend: http://localhost:3000"
-echo "     Backend:  http://localhost:8000/docs"
+echo "     Frontend: http://localhost:$FRONTEND_PORT"
+echo "     Backend:  http://localhost:$BACKEND_PORT/docs"
 echo ""
 echo "  🌐 Truy cập từ mạng công ty (LAN):"
-echo "     Frontend: http://$LAN_IP:3000"
-echo "     Backend:  http://$LAN_IP:8000/docs"
+echo "     Frontend: http://$LAN_IP:$FRONTEND_PORT"
+echo "     Backend:  http://$LAN_IP:$BACKEND_PORT/docs"
 echo ""
 echo "  💡 Chia sẻ link trên cho đồng nghiệp trong cùng mạng"
 echo "  💡 Bấm Ctrl+C để dừng tất cả dịch vụ."

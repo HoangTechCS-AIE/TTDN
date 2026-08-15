@@ -22,7 +22,7 @@ import ChatInput from "@/components/ChatInput";
 import TicketForm from "@/components/TicketForm";
 import TypingIndicator from "@/components/TypingIndicator";
 import MyTicketsPanel from "@/components/MyTicketsPanel";
-import { APP_NAME } from "@/lib/app-config";
+import { APP_NAME, SUPPORT_HREF, SUPPORT_LABEL } from "@/lib/app-config";
 import { TICKET_STATUSES } from "@/lib/hrms-domain";
 import { FileCheck, User, CalendarX, History, Bot, Sidebar, X, SquarePen, Search, Ticket, Shield, MoreHorizontal, PinOff, Pin, Trash2, Menu } from "lucide-react";
 
@@ -739,8 +739,32 @@ export default function ChatPage() {
                                 disabled={loading}
                                 placeholder={`Ask ${APP_NAME} anything...`}
                             />
-                            <p className="mt-2 px-1 text-[11px] text-on-surface-variant">
-                                AI can make mistakes. Please verify important information.
+                            <p className="mt-2 px-1 text-[11px] leading-relaxed text-on-surface-variant">
+                                {APP_NAME} là trợ lý AI — thông tin có thể chưa chính xác, vui lòng
+                                đối chiếu với quy định chính thức trước khi sử dụng.{" "}
+                                {SUPPORT_HREF ? (
+                                    <a
+                                        href={SUPPORT_HREF}
+                                        className="underline underline-offset-2 hover:text-primary"
+                                    >
+                                        Cần hỗ trợ? Liên hệ {SUPPORT_LABEL}
+                                    </a>
+                                ) : (
+                                    <span>Cần hỗ trợ? Liên hệ {SUPPORT_LABEL}.</span>
+                                )}
+                                <br />
+                                {APP_NAME} is an AI assistant — responses may be inaccurate, so please
+                                verify against official policy before acting on them.{" "}
+                                {SUPPORT_HREF ? (
+                                    <a
+                                        href={SUPPORT_HREF}
+                                        className="underline underline-offset-2 hover:text-primary"
+                                    >
+                                        Need help? Contact {SUPPORT_LABEL}
+                                    </a>
+                                ) : (
+                                    <span>Need help? Contact {SUPPORT_LABEL}.</span>
+                                )}
                             </p>
                         </div>
                     </div>

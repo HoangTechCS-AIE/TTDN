@@ -1,25 +1,10 @@
 import asyncio
 import pytest
-import sys
-from types import ModuleType
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.models.database import Base
 from app.models.schemas import EmployeeORM, EmployeeUpdateRequest, RoleEnum
-
-fake_ingest_service = ModuleType("app.services.ingest_service")
-fake_ingest_service.ingest_document = lambda *args, **kwargs: 0
-fake_ingest_service.save_uploaded_document_locally = lambda *args, **kwargs: ("", "")
-fake_ingest_service.list_document_library_entries = lambda: []
-fake_ingest_service.delete_document_file = lambda *args, **kwargs: None
-sys.modules.setdefault("app.services.ingest_service", fake_ingest_service)
-
-fake_minio_client = ModuleType("app.storage.minio_client")
-fake_minio_client.upload_file = lambda *args, **kwargs: None
-fake_minio_client.delete_file = lambda *args, **kwargs: None
-sys.modules.setdefault("app.storage.minio_client", fake_minio_client)
-
 from app.routers.admin import delete_employee, update_employee
 
 

@@ -11,27 +11,50 @@ ChatHRMS gồm:
 
 ### 1. Chuẩn bị file môi trường
 
-Backend:
-
 ```bash
 cp backend/.env.example backend/.env
-```
-
-Frontend:
-
-```bash
 cp frontend/.env.local.example frontend/.env.local
 ```
+
+Tạo thêm `.env` ở thư mục gốc (xem block `.env (repository root)` trong `.env_example`) nếu muốn đổi port hoặc mật khẩu MinIO. Không bắt buộc — bỏ qua thì stack chạy ở `3000/8000/9000/9001`.
 
 Biến cần kiểm tra trước khi deploy:
 
 - `backend/.env`
   - `OPENAI_API_KEY_OAUTH`
   - `SECRET_KEY`
-  - `CORS_ALLOW_ORIGINS`: thêm domain/IP thật của server nếu người dùng truy cập từ public IP hoặc domain
-- `frontend/.env.local`
-  - `NEXT_PUBLIC_API_URL`: để trống nếu frontend gọi `http://<current-host>:8000`
-  - `NEXT_PUBLIC_API_PORT`: mặc định `8000`
+- `.env` (gốc)
+  - `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`: đổi trước khi mở ra ngoài localhost
+  - `CORS_ALLOW_ORIGINS`: chỉ set khi truy cập qua domain/IP public
+
+### 1b. Cấu hình port — chỉ sửa một chỗ
+
+`.env` ở thư mục gốc là **nguồn duy nhất** cho port và thông tin đăng nhập MinIO:
+
+```bash
+FRONTEND_PORT=3200
+BACKEND_PORT=8200
+MINIO_API_PORT=9200
+MINIO_CONSOLE_PORT=9201
+```
+
+`docker-compose.yml` tự suy ra phần còn lại, nên không nơi nào lặp lại số port:
+
+| Suy ra từ | Đi tới |
+|---|---|
+| `FRONTEND_PORT` | `CORS_ALLOW_ORIGINS` của backend |
+| `BACKEND_PORT` | build arg `NEXT_PUBLIC_API_PORT` của frontend |
+| `MINIO_ROOT_USER` / `_PASSWORD` | credential của cả service `minio` lẫn backend |
+
+`./start.sh` và `./run_all_server` cũng đọc chính file này (qua `scripts/load-env.sh`), nên chạy trực tiếp trên host hay chạy Docker đều dùng cùng port. Biến export sẵn trong shell vẫn thắng, ví dụ `BACKEND_PORT=9999 ./run_all_server`.
+
+Lưu ý: `NEXT_PUBLIC_*` được nhúng vào bundle lúc **build**, nên sau khi đổi `BACKEND_PORT` phải build lại frontend:
+
+```bash
+docker compose up -d --build frontend
+```
+
+Các giá trị `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `CORS_ALLOW_ORIGINS` trong `backend/.env` chỉ dùng khi chạy backend trực tiếp trên host — chạy bằng Docker Compose thì chúng bị ghi đè từ `.env` gốc.
 
 ### 2. Build và chạy
 
@@ -87,6 +110,18 @@ Volume này giữ lại:
 - `backend/requirements.txt`
 - `frontend/Dockerfile`
 
+## Chạy test backend
+
+Test dùng dependency riêng trong `backend/requirements-dev.txt` (image production chỉ cài `requirements.txt`).
+
+```bash
+python -m pip install -r backend/requirements-dev.txt
+cd backend
+python -m pytest
+```
+
+`backend/pytest.ini` đã giới hạn discovery trong `backend/tests/`, nên các script thử nghiệm cũ ở `backend/` (`test_agent.py`, `test_rag.py`, `test_questions.py`, `test_docx_iter.py`) không bị nhặt vào suite.
+
 ## Ghi chú MinIO
 
 - Khi chạy backend trực tiếp trên host, giữ `MINIO_ENDPOINT=localhost:9000` trong `backend/.env`.
@@ -113,11 +148,12 @@ Repo này đã có sẵn:
 - `.gitlab-ci.yml`: pipeline GitLab
 - `deploy/server/deploy.sh`: script deploy chạy trên server qua SSH
 
-Pipeline hiện tại làm 3 việc:
+Pipeline hiện tại làm 4 việc:
 
 - build frontend để bắt lỗi production build sớm
 - compile Python backend để bắt lỗi syntax
-- tự deploy khi push lên branch `main`
+- chạy pytest cho backend (job `backend_test`, xuất JUnit report)
+- tự deploy khi push lên branch `main` (chỉ khi cả 3 job verify pass)
 
 ### 1. Chuẩn bị server một lần
 
@@ -143,21 +179,25 @@ cp frontend/.env.local.example frontend/.env.local
 
 Sau đó sửa `backend/.env` và `frontend/.env.local` bằng giá trị production thật.
 
-Nếu server đã có service khác chạy trên `3000` hoặc `8000`, tạo thêm file `.env` ở root repo để đổi port public của Docker Compose:
+Nếu server đã có service khác chạy trên `3000` hoặc `8000`, tạo file `.env` ở root repo để đổi port public. Đây là chỗ duy nhất cần sửa — CORS của backend và `NEXT_PUBLIC_API_PORT` của frontend tự suy ra từ đây (xem mục 1b):
 
 ```bash
 cat > .env <<'EOF'
 FRONTEND_PORT=3006
 BACKEND_PORT=8012
+MINIO_API_PORT=9006
+MINIO_CONSOLE_PORT=9007
+
+MINIO_ROOT_USER=<đổi-đi>
+MINIO_ROOT_PASSWORD=<đổi-đi>
 EOF
 ```
 
-Sau đó cập nhật lại:
+Khi truy cập qua domain hoặc IP public, thêm origin thật vào cùng file đó:
 
-- `frontend/.env.local`
-  - `NEXT_PUBLIC_API_PORT=8012`
-- `backend/.env`
-  - `CORS_ALLOW_ORIGINS=http://<server-ip-or-domain>:3006`
+```bash
+CORS_ALLOW_ORIGINS=http://<server-ip-or-domain>:3006
+```
 
 ### 2. SSH key cần có
 

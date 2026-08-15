@@ -43,6 +43,11 @@ venv/
 backend/data/
 backend/uploads/
 
+# Stray runtime data written when the backend is started from the repo root
+# instead of backend/ (CHROMA_PERSIST_DIR is a relative path). Never commit the
+# vector index — it is rebuilt from publics/ on startup.
+/data/
+
 # Node / Next.js
 frontend/node_modules/
 frontend/.next/

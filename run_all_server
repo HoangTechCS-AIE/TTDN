@@ -8,9 +8,19 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 
+# Ports come from the root .env so Docker and the host scripts agree.
+# An already-exported shell variable still wins, e.g. BACKEND_PORT=9999 ./run_all_server
+# shellcheck source=scripts/load-env.sh
+source "$ROOT_DIR/scripts/load-env.sh"
+load_root_env "$ROOT_DIR/.env"
+
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-3000}"
 HOST="${HOST:-0.0.0.0}"
+
+# Next.js inlines NEXT_PUBLIC_* from the real environment, which outranks
+# frontend/.env.local — this keeps the browser pointed at BACKEND_PORT.
+export NEXT_PUBLIC_API_PORT="$BACKEND_PORT"
 
 BACKEND_ONLY=0
 FRONTEND_ONLY=0

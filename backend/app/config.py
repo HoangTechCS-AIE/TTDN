@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Optional
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -49,10 +49,29 @@ class Settings(BaseSettings):
     OPENAI_API_KEY_OAUTH: str = ""
     OPENAI_API_BASE_OAUTH: str = ""
     OPENAI_MODEL_OAUTH: str = "gpt-5.4"
+
+    # --- Embeddings ---
+    # "local"  -> Chroma's bundled all-MiniLM-L6-v2 (384 dims, no API needed)
+    # "openai" -> any OpenAI-compatible embedding endpoint, including Azure AI
+    #             ("azure" is accepted as an alias).
+    # The OPENAI_EMBEDDING_*_OAUTH names are the previous spelling and still
+    # work, so existing .env files keep running.
     EMBEDDING_PROVIDER: str = "local"
-    OPENAI_EMBEDDING_API_KEY_OAUTH: Optional[str] = None
-    OPENAI_EMBEDDING_API_BASE_OAUTH: Optional[str] = None
-    OPENAI_EMBEDDING_MODEL_OAUTH: str = "text-embedding-3-small"
+    EMBEDDING_API_KEY: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_API_KEY", "OPENAI_EMBEDDING_API_KEY_OAUTH"),
+    )
+    EMBEDDING_BASE_URL: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("EMBEDDING_BASE_URL", "OPENAI_EMBEDDING_API_BASE_OAUTH"),
+    )
+    EMBEDDING_MODEL: str = Field(
+        default="text-embedding-3-small",
+        validation_alias=AliasChoices("EMBEDDING_MODEL", "OPENAI_EMBEDDING_MODEL_OAUTH"),
+    )
+    # Output vector size. Only sent to models that support shortening
+    # (text-embedding-3-*); leave unset to accept the model's native size.
+    EMBEDDING_DIMENSIONS: Optional[int] = None
 
     # --- ChromaDB ---
     CHROMA_PERSIST_DIR: str = str(BACKEND_DIR / "data" / "chroma_db")
@@ -91,12 +110,29 @@ class Settings(BaseSettings):
     @field_validator("EMBEDDING_PROVIDER", mode="before")
     @classmethod
     def normalize_embedding_provider(cls, value):
-        """Normalize embedding provider names from environment variables."""
+        """Normalize embedding provider names and reject unknown ones.
+
+        Rejecting is deliberate: the model_config uses extra="ignore" (it has to,
+        because the repo-root .env holds Compose-only variables), so a typo here
+        would otherwise fall through to the local model and silently produce a
+        different vector space than intended.
+        """
         if value is None:
             return "local"
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+        if not isinstance(value, str):
+            return value
+
+        normalized = value.strip().lower()
+        # Azure AI exposes an OpenAI-compatible /openai/v1/ endpoint.
+        aliases = {"azure": "openai", "azure_openai": "openai", "api": "openai"}
+        normalized = aliases.get(normalized, normalized)
+
+        if normalized not in {"local", "openai"}:
+            raise ValueError(
+                f"EMBEDDING_PROVIDER must be 'local' or 'openai' (aliases: "
+                f"{', '.join(sorted(aliases))}), got {value!r}"
+            )
+        return normalized
 
     @field_validator("CORS_ALLOW_ORIGINS", mode="before")
     @classmethod

@@ -1,23 +1,7 @@
 import json
 from pathlib import Path
-import sys
-from types import ModuleType
 
 import pytest
-
-fake_text_splitters = ModuleType("langchain_text_splitters")
-
-
-class _RecursiveCharacterTextSplitter:
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def split_text(self, text):
-        return [text]
-
-
-fake_text_splitters.RecursiveCharacterTextSplitter = _RecursiveCharacterTextSplitter
-sys.modules.setdefault("langchain_text_splitters", fake_text_splitters)
 
 from app.services import ingest_service
 from app.storage import minio_client
