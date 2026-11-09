@@ -94,6 +94,18 @@ class ChatMessageORM(Base):
     created_at = Column(DateTime, server_default=func.now())
 
 
+class LlmSettingsORM(Base):
+    """Admin-saved chat LLM config; a single row (id=1). Absent = use the OPENAI_* env vars."""
+    __tablename__ = "llm_settings"
+
+    id = Column(Integer, primary_key=True)
+    base_url = Column(String, nullable=False)
+    api_key = Column(String, nullable=False, default="")
+    model = Column(String, nullable=False)
+    updated_at = Column(DateTime)
+    updated_by = Column(String)  # employee_code of the admin who saved it
+
+
 # ═══════════════════════════════════════════════════════════
 # Pydantic Schemas (API Request/Response)
 # ═══════════════════════════════════════════════════════════
@@ -149,6 +161,27 @@ class EmployeeUpdateRequest(BaseModel):
     base_salary: Optional[float] = None
     role: Optional[RoleEnum] = None
     password: Optional[str] = Field(default=None, min_length=8)  # omitted = keep the current password
+
+
+# --- LLM config (admin) ---
+class LlmConfigUpdateRequest(BaseModel):
+    base_url: str
+    model: str
+    api_key: Optional[str] = None  # null/blank = keep the current key
+
+
+class LlmConfigResponse(BaseModel):
+    base_url: str
+    model: str
+    has_api_key: bool
+    api_key_hint: Optional[str] = None
+    source: Literal["database", "env"]
+    updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: Optional[datetime]) -> Optional[str]:
+        return serialize_utc_datetime(value)
 
 
 class DocumentLibraryItemResponse(BaseModel):

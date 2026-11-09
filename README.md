@@ -84,6 +84,8 @@ docker compose exec backend python scripts/seed_demo_data.py --reset
 docker compose exec backend python scripts/restore_admin.py   # tạo lại / đặt mật khẩu cho ADMIN01
 ```
 
+Admin đổi endpoint, API key và model của LLM chat ở tab LLM trong trang admin; giá trị đã lưu ghi đè các biến môi trường `OPENAI_*` và có hiệu lực ngay ở câu chat tiếp theo (embedding vẫn dùng biến môi trường).
+
 Response của `POST /api/chat` có thêm trường `trace` (`route`, `tools`, `duration_ms`) để tool test đo metric.
 
 ## Swagger

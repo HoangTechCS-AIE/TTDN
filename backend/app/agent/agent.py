@@ -12,7 +12,6 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.agent.employee_lookup import parse_employee_lookup_result
 from app.agent.hrms_data_query import parse_hrms_data_query_result
 from app.agent.intents import (
@@ -53,6 +52,7 @@ from app.services.hr_service import (
 )
 from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
+from app.services.llm_settings_service import get_effective_llm_config
 from app.services.rag_service import search_policies, search_policies_lexical_only
 from app.services.ticket_details_service import run_ticket_detail_query
 from app.services.ticket_analytics_service import run_ticket_analytics_query
@@ -204,10 +204,11 @@ SUMMARY_STOPWORDS = {
 
 def get_base_llm() -> ChatOpenAI:
     """Create the base chat model without tool bindings."""
+    base_url, api_key, model = get_effective_llm_config()
     return ChatOpenAI(
-        model=settings.OPENAI_MODEL_OAUTH,
-        api_key=settings.OPENAI_API_KEY_OAUTH,
-        base_url=settings.OPENAI_API_BASE_OAUTH,
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
         temperature=0.1,
         timeout=PRIMARY_LLM_TIMEOUT_SECONDS,
         max_retries=1,
@@ -235,7 +236,7 @@ def _probe_llm_endpoint(base_url: str) -> bool:
 
 async def is_llm_endpoint_reachable(base_url: Optional[str] = None) -> bool:
     """Quickly verify that the configured LLM endpoint is reachable."""
-    target = (base_url or settings.OPENAI_API_BASE_OAUTH).strip()
+    target = (base_url or get_effective_llm_config()[0]).strip()
     if not target:
         return False
 
@@ -971,7 +972,7 @@ async def process_chat(
     base_llm = get_base_llm()
     
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")
-    logger.info(f"LLM Config: endpoint={settings.OPENAI_API_BASE_OAUTH}")
+    logger.info(f"LLM Config: endpoint={get_effective_llm_config()[0]}")
 
     pending_workflow = extract_pending_ticket_workflow(chat_history)
 

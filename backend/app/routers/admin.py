@@ -4,6 +4,7 @@ import asyncio
 import logging
 from pathlib import Path
 from typing import List
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlalchemy import delete, func, select
@@ -20,6 +21,8 @@ from app.models.schemas import (
     EmployeeResponse,
     EmployeeUpdateRequest,
     LeaveBalanceORM,
+    LlmConfigResponse,
+    LlmConfigUpdateRequest,
     LoginRequest,
     LoginResponse,
     RoleEnum,
@@ -28,6 +31,7 @@ from app.models.schemas import (
 from app.auth.middleware import get_current_user, require_admin, create_access_token
 from app.auth.passwords import hash_password, verify_password
 from app.services.hr_service import get_all_employees, get_employee_by_code
+from app.services.llm_settings_service import get_effective_llm_config, get_saved_llm_settings, save_llm_settings
 from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries, delete_document_file
 from app.storage.minio_client import upload_file as minio_upload
 from app.storage.minio_client import delete_file as minio_delete
@@ -63,6 +67,53 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
         full_name=employee.full_name,
         role=employee.role,
     )
+
+
+# ── LLM config (Admin) ───────────────────────────────────
+def _llm_config_response() -> LlmConfigResponse:
+    """Describe the effective config; the API key itself never leaves the server."""
+    saved = get_saved_llm_settings()
+    base_url, api_key, model = get_effective_llm_config()
+    api_key = api_key or ""
+    return LlmConfigResponse(
+        base_url=base_url,
+        model=model,
+        has_api_key=bool(api_key),
+        api_key_hint=f"…{api_key[-4:]}" if len(api_key) >= 12 else None,
+        source="database" if saved else "env",
+        updated_at=saved.updated_at if saved else None,
+        updated_by=saved.updated_by if saved else None,
+    )
+
+
+@router.get("/api/admin/llm-config", response_model=LlmConfigResponse)
+async def get_llm_config(current_user: EmployeeORM = Depends(require_admin)):
+    return _llm_config_response()
+
+
+@router.put("/api/admin/llm-config", response_model=LlmConfigResponse)
+async def update_llm_config(
+    request: LlmConfigUpdateRequest,
+    current_user: EmployeeORM = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Save the chat LLM endpoint/key/model; takes effect on the next chat."""
+    base_url = request.base_url.strip()
+    model = request.model.strip()
+    new_api_key = (request.api_key or "").strip()
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="base_url must be an http(s) URL with a host.")
+    if not model:
+        raise HTTPException(status_code=400, detail="model must not be empty.")
+
+    current_base_url, current_api_key, _ = get_effective_llm_config()
+    # Otherwise an admin could point the stored key at a host they control and capture it.
+    if not new_api_key and base_url != (current_base_url or "").strip():
+        raise HTTPException(status_code=400, detail="Changing the endpoint requires re-entering the API key.")
+
+    await save_llm_settings(db, base_url, new_api_key or current_api_key or "", model, current_user.employee_code)
+    return _llm_config_response()
 
 
 # ── Employee List (Admin) ────────────────────────────────

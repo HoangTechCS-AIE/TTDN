@@ -7,9 +7,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.models.database import init_db
+from app.models.database import async_session, init_db
 from app.routers import chat, admin, tickets
 from app.services.ingest_service import ensure_policy_index_synced
+from app.services.llm_settings_service import load_llm_settings
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,8 @@ async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
     # Startup: initialize database tables
     await init_db()
+    async with async_session() as db:
+        await load_llm_settings(db)
     try:
         indexed_chunks = ensure_policy_index_synced()
         logger.info("Policy vector index is ready with %s chunks", indexed_chunks)

@@ -374,6 +374,33 @@ export async function deleteEmployee(id: number): Promise<{ message: string }> {
   });
 }
 
+export interface LlmConfig {
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_hint: string | null; // e.g. "…a1b2"; the key itself is never returned
+  source: "database" | "env";
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface LlmConfigUpdateRequest {
+  base_url: string;
+  model: string;
+  api_key: string | null; // null keeps the current key
+}
+
+export async function getLlmConfig(): Promise<LlmConfig> {
+  return request<LlmConfig>("/api/admin/llm-config");
+}
+
+export async function updateLlmConfig(data: LlmConfigUpdateRequest): Promise<LlmConfig> {
+  return request<LlmConfig>("/api/admin/llm-config", {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+}
+
 export async function uploadDocument(file: File): Promise<{ message: string; chunks_created: number; storage_targets?: string[]; warnings?: string[] }> {
   const token = getToken();
   const formData = new FormData();
