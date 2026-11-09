@@ -65,6 +65,35 @@ Nếu muốn xóa luôn volume dữ liệu SQLite/Chroma/upload:
 docker compose down -v
 ```
 
+## Dữ liệu mẫu cho tester
+
+Database mới tạo không có nhân viên nào. Nạp bộ dữ liệu mẫu cố định (10 nhân viên, phép năm 2026, chấm công 01/10–06/11/2026, 16 ticket):
+
+```bash
+docker compose exec backend python scripts/seed_demo_data.py --reset
+# hoặc chạy trực tiếp: cd backend && python scripts/seed_demo_data.py --reset
+```
+
+`--reset` xóa toàn bộ bảng (kể cả lịch sử chat) rồi nạp lại. Nên chạy trước mỗi đợt test để kết quả lặp lại được. Script sẽ hỏi 2 mật khẩu (ẩn ký tự khi gõ): một cho admin `ADMIN01`, `HR01`, một cho nhân viên `NV001`–`NV008`. Có thể truyền thẳng bằng `--admin-password` / `--password`.
+
+## Đăng nhập
+
+Đăng nhập cần mã nhân viên và mật khẩu (tối thiểu 8 ký tự). Admin đặt mật khẩu khi tạo nhân viên và đổi mật khẩu trong form sửa nhân viên. Tài khoản chưa có mật khẩu (nhân viên trong database tạo trước khi có tính năng này) không đăng nhập được cho tới khi admin đặt mật khẩu. Nếu chưa admin nào có mật khẩu:
+
+```bash
+docker compose exec backend python scripts/restore_admin.py   # tạo lại / đặt mật khẩu cho ADMIN01
+```
+
+Response của `POST /api/chat` có thêm trường `trace` (`route`, `tools`, `duration_ms`) để tool test đo metric.
+
+## Swagger
+
+Spec API ở `publics/swagger.json` (OpenAPI 3.1, mở bằng Swagger Editor hoặc import vào Postman). Backend đang chạy thì xem trực tiếp ở `/docs`. Đổi API thì xuất lại:
+
+```bash
+cd backend && python -c "import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))" > ../publics/swagger.json
+```
+
 ## Dữ liệu được persist ở đâu
 
 Docker Compose dùng volume `backend-data` mount vào:
