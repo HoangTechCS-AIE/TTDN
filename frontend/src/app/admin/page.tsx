@@ -77,6 +77,7 @@ function createEmptyEmployeeForm(): EmployeeCreateRequest {
         position: "",
         level: "",
         role: DEFAULT_EMPLOYEE_ROLE,
+        password: "",
     };
 }
 
@@ -246,6 +247,7 @@ export default function AdminPage() {
             position: emp.position || "",
             level: emp.level || "",
             role: emp.role,
+            password: "",
         });
         setIsModalOpen(true);
     };
@@ -289,7 +291,8 @@ export default function AdminPage() {
         e.preventDefault();
         try {
             if (editingEmpId) {
-                const updated = await updateEmployee(editingEmpId, empForm);
+                const { password, ...profile } = empForm;
+                const updated = await updateEmployee(editingEmpId, password ? empForm : profile);
                 setEmployees(prev => prev.map(emp => emp.id === editingEmpId ? updated : emp));
             } else {
                 const created = await createEmployee(empForm);
@@ -488,6 +491,10 @@ export default function AdminPage() {
                                             <option key={option.value} value={option.value}>{option.label}</option>
                                         ))}
                                     </select>
+                                </label>
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[13px] font-semibold text-gray-900">{editingEmpId ? "New Password" : "Password"}</span>
+                                    <input type="password" required={!editingEmpId} minLength={8} autoComplete="new-password" placeholder={editingEmpId ? "Leave blank to keep the current password" : "At least 8 characters"} value={empForm.password ?? ""} onChange={e => setEmpForm(p => ({ ...p, password: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
                                 </label>
                             </div>
                             <div className="pt-2">

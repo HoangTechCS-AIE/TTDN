@@ -39,6 +39,7 @@ class EmployeeORM(Base):
     level = Column(String)
     base_salary = Column(Float)
     role = Column(String, default="employee")  # 'employee' | 'admin'
+    password_hash = Column(String)  # NULL = cannot log in until an admin sets a password
     created_at = Column(DateTime, server_default=func.now())
 
 
@@ -105,6 +106,7 @@ class RoleEnum(str, Enum):
 # --- Auth ---
 class LoginRequest(BaseModel):
     employee_code: str
+    password: str
 
 
 class LoginResponse(BaseModel):
@@ -136,6 +138,7 @@ class EmployeeCreateRequest(BaseModel):
     level: Optional[str] = None
     base_salary: Optional[float] = None
     role: RoleEnum = RoleEnum.employee
+    password: str = Field(min_length=8)
 
 class EmployeeUpdateRequest(BaseModel):
     employee_code: Optional[str] = None
@@ -145,6 +148,7 @@ class EmployeeUpdateRequest(BaseModel):
     level: Optional[str] = None
     base_salary: Optional[float] = None
     role: Optional[RoleEnum] = None
+    password: Optional[str] = Field(default=None, min_length=8)  # omitted = keep the current password
 
 
 class DocumentLibraryItemResponse(BaseModel):
@@ -262,6 +266,7 @@ class ChatResponse(BaseModel):
     response: str
     tool_call: Optional[dict] = None  # For GenUI: form data to render
     conversation_id: Optional[str] = None
+    trace: Optional[dict] = None  # route, tools, duration_ms; consumed by the external test tool
 
 
 class ChatMessageResponse(BaseModel):

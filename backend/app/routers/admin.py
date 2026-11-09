@@ -1,5 +1,6 @@
 """Admin router: employee management and document upload."""
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import List
@@ -25,6 +26,7 @@ from app.models.schemas import (
     TicketORM,
 )
 from app.auth.middleware import get_current_user, require_admin, create_access_token
+from app.auth.passwords import hash_password, verify_password
 from app.services.hr_service import get_all_employees, get_employee_by_code
 from app.services.ingest_service import ingest_document, save_uploaded_document_locally, list_document_library_entries, delete_document_file
 from app.storage.minio_client import upload_file as minio_upload
@@ -46,10 +48,13 @@ async def _count_admin_accounts(db: AsyncSession) -> int:
 # ── Auth ──────────────────────────────────────────────────
 @router.post("/api/auth/login", response_model=LoginResponse)
 async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
-    """Simple login: look up employee by code and issue JWT."""
+    """Check employee code + password and issue a JWT."""
     employee = await get_employee_by_code(db, request.employee_code)
-    if not employee:
-        raise HTTPException(status_code=401, detail="Employee ID does not exist")
+    password_ok = employee is not None and await asyncio.to_thread(
+        verify_password, request.password, employee.password_hash
+    )
+    if not password_ok:
+        raise HTTPException(status_code=401, detail="Incorrect employee ID or password")
 
     token = create_access_token(data={"sub": employee.employee_code})
     return LoginResponse(
@@ -80,7 +85,10 @@ async def create_employee(
     if existing:
         raise HTTPException(status_code=400, detail="Employee ID already exists")
     
-    emp = EmployeeORM(**request.model_dump())
+    emp = EmployeeORM(
+        **request.model_dump(exclude={"password"}),
+        password_hash=await asyncio.to_thread(hash_password, request.password),
+    )
     db.add(emp)
     await db.commit()
     await db.refresh(emp)
@@ -99,6 +107,7 @@ async def update_employee(
         raise HTTPException(status_code=404, detail="Employee not found")
 
     update_data = request.model_dump(exclude_unset=True)
+    new_password = update_data.pop("password", None)
     next_role = update_data.get("role", emp.role)
     if emp.role == RoleEnum.admin.value and next_role != RoleEnum.admin.value:
         admin_count = await _count_admin_accounts(db)
@@ -110,6 +119,8 @@ async def update_employee(
 
     for key, value in update_data.items():
         setattr(emp, key, value)
+    if new_password:
+        emp.password_hash = await asyncio.to_thread(hash_password, new_password)
 
     await db.commit()
     await db.refresh(emp)

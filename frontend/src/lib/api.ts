@@ -133,10 +133,10 @@ export interface LoginResponse {
   role: UserRole;
 }
 
-export async function login(employee_code: string): Promise<LoginResponse> {
+export async function login(employee_code: string, password: string): Promise<LoginResponse> {
   const data = await request<LoginResponse>("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ employee_code }),
+    body: JSON.stringify({ employee_code, password }),
   });
   localStorage.setItem("chathrms_token", data.access_token);
   localStorage.setItem("chathrms_user", JSON.stringify(data));
@@ -351,6 +351,7 @@ export interface EmployeeCreateRequest {
   level?: string;
   base_salary?: number;
   role?: UserRole;
+  password?: string; // required on create; on update, omit to keep the current one
 }
 
 export async function createEmployee(data: EmployeeCreateRequest): Promise<Employee> {

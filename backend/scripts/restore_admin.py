@@ -1,10 +1,20 @@
-"""Recovery script to recreate a bootstrap admin account when access is lost."""
+"""Recovery script to recreate a bootstrap admin account (and set its password) when access is lost.
+
+Usage (from backend/): python scripts/restore_admin.py   # prompts for the new password
+"""
 
 from __future__ import annotations
 
+import argparse
+import getpass
 import sqlite3
+import sys
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.auth.passwords import hash_password  # noqa: E402
 
 
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "chathrms.db"
@@ -19,10 +29,14 @@ DEFAULT_ADMIN = {
 }
 
 
-def ensure_admin() -> tuple[int, bool]:
+def ensure_admin(password_hash: str) -> tuple[int, bool]:
     conn = sqlite3.connect(DB_PATH)
     try:
         cursor = conn.cursor()
+        # The DB may predate passwords if the app has not restarted since the upgrade.
+        columns = {row[1] for row in cursor.execute("PRAGMA table_info(employees)")}
+        if "password_hash" not in columns:
+            cursor.execute("ALTER TABLE employees ADD COLUMN password_hash VARCHAR")
         cursor.execute(
             """
             SELECT id
@@ -43,7 +57,8 @@ def ensure_admin() -> tuple[int, bool]:
                     position = ?,
                     level = ?,
                     base_salary = ?,
-                    role = ?
+                    role = ?,
+                    password_hash = ?
                 WHERE id = ?
                 """,
                 (
@@ -53,6 +68,7 @@ def ensure_admin() -> tuple[int, bool]:
                     DEFAULT_ADMIN["level"],
                     DEFAULT_ADMIN["base_salary"],
                     DEFAULT_ADMIN["role"],
+                    password_hash,
                     employee_id,
                 ),
             )
@@ -68,8 +84,9 @@ def ensure_admin() -> tuple[int, bool]:
                     level,
                     base_salary,
                     role,
+                    password_hash,
                     created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     DEFAULT_ADMIN["employee_code"],
@@ -79,6 +96,7 @@ def ensure_admin() -> tuple[int, bool]:
                     DEFAULT_ADMIN["level"],
                     DEFAULT_ADMIN["base_salary"],
                     DEFAULT_ADMIN["role"],
+                    password_hash,
                     datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
                 ),
             )
@@ -92,7 +110,12 @@ def ensure_admin() -> tuple[int, bool]:
 
 
 if __name__ == "__main__":
-    employee_id, created = ensure_admin()
+    parser = argparse.ArgumentParser(description="Recreate ADMIN01 and set its password.")
+    parser.add_argument("--password", help="new password (prompted without echo if omitted)")
+    password = parser.parse_args().password or getpass.getpass("New ADMIN01 password (min 8 chars): ")
+    if len(password) < 8:
+        sys.exit("Password must be at least 8 characters.")
+    employee_id, created = ensure_admin(hash_password(password))
     action = "created" if created else "updated"
     print(
         f"Bootstrap admin {action}: id={employee_id}, "

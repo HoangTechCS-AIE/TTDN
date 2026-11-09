@@ -958,12 +958,16 @@ async def process_chat(
     role: str,
     db: AsyncSession,
     chat_history: Optional[list] = None,
+    trace: Optional[dict] = None,
 ) -> dict:
     """Process a chat message through the LLM with tool calling.
 
     Returns:
         dict with keys: 'response' (str), 'tool_call' (optional dict for GenUI)
     """
+    # Out-param for tester tooling: which exit path answered and which tools ran.
+    trace = {} if trace is None else trace
+    trace.update(route=None, tools=[])
     base_llm = get_base_llm()
     
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")
@@ -972,20 +976,25 @@ async def process_chat(
     pending_workflow = extract_pending_ticket_workflow(chat_history)
 
     if pending_workflow and is_decline_message(message):
+        trace["route"] = "rule:pending_decline"
         return build_confirmation_declined_response()
 
     if pending_workflow and is_confirmation_message(message):
+        trace["route"] = "rule:pending_confirm"
         return build_form_response(pending_workflow)
 
     if is_salary_intent(message):
+        trace["route"] = "rule:salary"
         return build_salary_hidden_response()
 
     if is_contract_intent(message):
         info_text = await get_employee_info_text(db, employee_id)
+        trace["route"] = "rule:contract"
         return build_contract_unavailable_response(info_text)
 
     rule_based_ticket_workflow = find_rule_based_ticket_workflow(message)
     if rule_based_ticket_workflow:
+        trace["route"] = "rule:ticket_workflow"
         return await handle_ticket_workflow_request(
             db=db,
             employee_id=employee_id,
@@ -994,6 +1003,7 @@ async def process_chat(
 
     if role != RoleEnum.admin.value and is_employee_info_intent(message):
         info_text = await get_employee_info_text(db, employee_id)
+        trace["route"] = "rule:self_info"
         return {
             "response": await format_bilingual_response(base_llm, info_text),
             "tool_call": None,
@@ -1022,7 +1032,9 @@ async def process_chat(
         logger.warning("Skipping primary LLM call because the endpoint is unreachable")
         policy_fallback = await build_policy_search_fallback_without_llm(message)
         if policy_fallback:
+            trace["route"] = "fallback:offline_policy_search"
             return policy_fallback
+        trace["route"] = "fallback:ai_unavailable"
         return build_ai_unavailable_response()
 
     llm = base_llm.bind_tools(ALL_TOOLS)
@@ -1032,6 +1044,7 @@ async def process_chat(
         logger.info(f"LLM Respond Round 0: tool_calls={bool(response.tool_calls)}")
     except Exception as exc:
         logger.error(f"LLM initial request failed/timed out: {exc}", exc_info=True)
+        trace["route"] = "fallback:ai_unavailable"
         return build_ai_unavailable_response()
 
     tool_map = {tool.name: tool for tool in ALL_TOOLS}
@@ -1041,6 +1054,7 @@ async def process_chat(
         if not response.tool_calls:
             final_content = extract_text_content(response.content)
             if final_content:
+                trace["route"] = "llm"
                 return {
                     "response": await format_bilingual_response(base_llm, final_content),
                     "tool_call": None,
@@ -1048,20 +1062,25 @@ async def process_chat(
 
             if last_tool_result_text:
                 logger.warning("LLM returned empty content after tool execution; using tool fallback")
+                trace["route"] = "fallback:tool_result"
                 return await build_tool_fallback_response(base_llm, message, last_tool_result_text)
 
             policy_fallback = await build_policy_search_fallback(base_llm, message)
             if policy_fallback:
                 logger.warning("LLM returned empty content; using direct policy search fallback")
+                trace["route"] = "fallback:policy_search"
                 return policy_fallback
 
             logger.warning("LLM returned empty content without tool calls")
+            trace["route"] = "fallback:ai_unavailable"
             return build_ai_unavailable_response()
 
         if round_index >= MAX_TOOL_CALL_ROUNDS:
             logger.warning("LLM exceeded tool-call round limit")
             if last_tool_result_text:
+                trace["route"] = "fallback:tool_result"
                 return await build_tool_fallback_response(base_llm, message, last_tool_result_text)
+            trace["route"] = "fallback:ai_unavailable"
             return build_ai_unavailable_response()
 
         from langchain_core.messages import ToolMessage
@@ -1070,13 +1089,16 @@ async def process_chat(
 
         for tool_call in response.tool_calls:
             tool_name = tool_call["name"]
+            trace["tools"].append(tool_name)
             tool_args = tool_call["args"]
 
             if tool_name not in tool_map:
                 logger.warning("LLM requested unknown tool: %s", tool_name)
+                trace["route"] = "fallback:ai_unavailable"
                 return build_ai_unavailable_response()
 
             tool_result = await asyncio.to_thread(tool_map[tool_name].invoke, tool_args)
+            trace["route"] = "tool"
 
             ticket_workflow = parse_ticket_workflow_result(tool_result)
             if ticket_workflow:
@@ -1194,14 +1216,19 @@ async def process_chat(
         except Exception as exc:
             logger.error(f"LLM tool callback request failed/timed out: {exc}", exc_info=True)
             if last_tool_result_text:
+                trace["route"] = "fallback:tool_result"
                 return await build_tool_fallback_response(base_llm, message, last_tool_result_text)
+            trace["route"] = "fallback:ai_unavailable"
             return build_ai_unavailable_response()
 
     if last_tool_result_text:
+        trace["route"] = "fallback:tool_result"
         return await build_tool_fallback_response(base_llm, message, last_tool_result_text)
 
     policy_fallback = await build_policy_search_fallback(base_llm, message)
     if policy_fallback:
+        trace["route"] = "fallback:policy_search"
         return policy_fallback
 
+    trace["route"] = "fallback:ai_unavailable"
     return build_ai_unavailable_response()

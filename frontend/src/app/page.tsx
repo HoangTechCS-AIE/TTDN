@@ -9,6 +9,7 @@ import { Bot } from "lucide-react";
 
 export default function LoginPage() {
   const [employeeCode, setEmployeeCode] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { setUser } = useAuth();
@@ -16,13 +17,13 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employeeCode.trim()) return;
+    if (!employeeCode.trim() || !password) return;
 
     setLoading(true);
     setError("");
 
     try {
-      const data = await login(employeeCode.trim());
+      const data = await login(employeeCode.trim(), password);
       setUser(data);
       router.push("/chat");
     } catch (err: unknown) {
@@ -47,7 +48,7 @@ export default function LoginPage() {
 
         <div className="text-center space-y-3 mb-10">
           <h1 className="text-[2.5rem] font-bold tracking-tight text-on-surface">Welcome back</h1>
-          <p className="text-on-surface-variant text-base">Enter your Employee ID to continue</p>
+          <p className="text-on-surface-variant text-base">Enter your Employee ID and password to continue</p>
         </div>
 
         <form onSubmit={handleLogin} className="w-full space-y-5">
@@ -58,8 +59,22 @@ export default function LoginPage() {
               value={employeeCode}
               onChange={(e) => setEmployeeCode(e.target.value)}
               placeholder="Employee ID"
+              aria-label="Employee ID"
+              autoComplete="username"
               className="w-full bg-surface border border-outline px-5 py-4 rounded-xl text-on-surface text-base outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-on-surface-variant/60"
               autoFocus
+            />
+          </div>
+          <div className="relative">
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              aria-label="Password"
+              autoComplete="current-password"
+              className="w-full bg-surface border border-outline px-5 py-4 rounded-xl text-on-surface text-base outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-on-surface-variant/60"
             />
           </div>
 
@@ -71,7 +86,7 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading || !employeeCode.trim()}
+            disabled={loading || !employeeCode.trim() || !password}
             className="w-full bg-primary text-on-primary py-4 rounded-full font-semibold text-base hover:bg-primary-container transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
           >
             {loading ? "Continuing..." : "Continue"}
