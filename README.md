@@ -88,11 +88,7 @@ Response của `POST /api/chat` có thêm trường `trace` (`route`, `tools`, `
 
 ## Swagger
 
-Spec API ở `publics/swagger.json` (OpenAPI 3.1, mở bằng Swagger Editor hoặc import vào Postman). Backend đang chạy thì xem trực tiếp ở `/docs`. Đổi API thì xuất lại:
-
-```bash
-cd backend && python -c "import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))" > ../publics/swagger.json
-```
+Swagger UI có sẵn ở `/docs` của backend, spec JSON ở `/openapi.json` (import được vào Postman), luôn khớp code đang chạy. Bản cho tester: https://chathrms-api.htechcs.com/docs
 
 ## Dữ liệu được persist ở đâu
 

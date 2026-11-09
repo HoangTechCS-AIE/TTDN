@@ -15,9 +15,7 @@ pytest tests/ --ignore=tests/test_admin_guardrails.py && pytest tests/test_admin
 pytest tests/test_ticket_analytics.py::test_name   # single test
 python -m compileall backend                    # what CI runs (from repo root)
 python scripts/seed_demo_data.py --reset        # wipe DB and load the fixed tester dataset
-python scripts/restore_admin.py                 # recreate ADMIN01 and set its password if locked out
-python -c "import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))" > ../publics/swagger.json   # regenerate the committed spec after API changes
-```
+python scripts/restore_admin.py                 # recreate ADMIN01 and set its password if locked out```
 
 - `tests/test_admin_guardrails.py` stubs `app.services.ingest_service` in `sys.modules` at import time, so running it in the same session as the agent tests breaks their collection — run it separately as above.
 - Run `pytest tests/`, not bare `pytest`: the `backend/test_*.py` files at the backend root are manual scripts that hit the real LLM/DB (and `test_agent.py` imports a name that no longer exists).
