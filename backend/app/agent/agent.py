@@ -53,7 +53,7 @@ from app.services.hr_service import (
 from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
 from app.services.llm_settings_service import get_effective_llm_config
-from app.services.rag_service import search_policies, search_policies_lexical_only
+from app.services.rag_service import retrieved_context, search_policies, search_policies_lexical_only
 from app.services.ticket_details_service import run_ticket_detail_query
 from app.services.ticket_analytics_service import run_ticket_analytics_query
 from app.services.workforce_analytics_service import run_workforce_analytics_query
@@ -966,9 +966,10 @@ async def process_chat(
     Returns:
         dict with keys: 'response' (str), 'tool_call' (optional dict for GenUI)
     """
-    # Out-param for tester tooling: which exit path answered and which tools ran.
+    # Out-param for tester tooling: which exit path answered, which tools ran, what policy search returned.
     trace = {} if trace is None else trace
-    trace.update(route=None, tools=[])
+    trace.update(route=None, tools=[], context=[])
+    retrieved_context.set(trace["context"])
     base_llm = get_base_llm()
     
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")
