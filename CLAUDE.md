@@ -13,7 +13,7 @@ cp backend/.env.example backend/.env           # once; Settings also reads a roo
 uvicorn app.main:app --reload --port 8000       # dev server, docs at /docs
 pytest tests/ --ignore=tests/test_admin_guardrails.py && pytest tests/test_admin_guardrails.py   # full suite
 pytest tests/test_ticket_analytics.py::test_name   # single test
-python -m compileall backend                    # what CI runs (from repo root)
+python -m compileall backend                    # syntax check (from repo root)
 python scripts/seed_demo_data.py --reset        # wipe DB and load the fixed tester dataset
 python scripts/restore_admin.py                 # recreate ADMIN01 and set its password if locked out
 ```
@@ -29,13 +29,13 @@ Frontend (run from `frontend/`):
 # .env.local: copy the frontend block of the root .env_example (README's .env.local.example isn't in the repo).
 # NEXT_PUBLIC_* vars are baked in at build time.
 npm run dev       # next dev --webpack
-npm run build     # what CI runs
+npm run build     # production build check
 npm run lint
 ```
 
 Full stack: `docker compose up -d --build` (frontend :3000, backend :8000, MinIO :9000/:9001). Ports are overridable via a root `.env` (`FRONTEND_PORT`, `BACKEND_PORT`). `./run_all_server [--backend-only|--frontend-only]` starts both on a host without Docker.
 
-CI (`.gitlab-ci.yml`) only builds the frontend and compiles the backend — it does not run pytest. Pushing to `main` auto-deploys over SSH via `deploy/server/deploy.sh`.
+The remote is the private GitHub repo `HoangTechCS-AIE/TTDN`. There is no CI: nothing builds, tests or deploys on push. Deploy by running `deploy/server/deploy.sh` on the server (README "Deploy lên server").
 
 ## Architecture
 
