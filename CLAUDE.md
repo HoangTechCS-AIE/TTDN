@@ -11,22 +11,21 @@ Backend (run from `backend/`, Python 3.11; conda env defined in `backend/environ
 ```bash
 cp backend/.env.example backend/.env           # once; Settings also reads a root .env
 uvicorn app.main:app --reload --port 8000       # dev server, docs at /docs
-pytest tests/ --ignore=tests/test_admin_guardrails.py && pytest tests/test_admin_guardrails.py   # full suite
+python -m pytest                                 # full suite
 pytest tests/test_ticket_analytics.py::test_name   # single test
 python -m compileall backend                    # syntax check (from repo root)
 python scripts/seed_demo_data.py --reset        # wipe DB and load the fixed tester dataset
 python scripts/restore_admin.py                 # recreate ADMIN01 and set its password if locked out
 ```
 
-- `tests/test_admin_guardrails.py` stubs `app.services.ingest_service` in `sys.modules` at import time, so running it in the same session as the agent tests breaks their collection — run it separately as above.
-- Run `pytest tests/`, not bare `pytest`: the `backend/test_*.py` files at the backend root are manual scripts that hit the real LLM/DB (and `test_agent.py` imports a name that no longer exists).
-- `pytest`, `pytest-asyncio` and `httpx` are only in `environment.yml`, not `requirements.txt` (the Docker image doesn't have them).
+- `backend/pytest.ini` limits discovery to `tests/`: the `backend/test_*.py` files at the backend root are manual scripts that hit the real LLM/DB (and `test_agent.py` imports a name that no longer exists).
+- Test dependencies are in `requirements-dev.txt` (and `environment.yml`), not `requirements.txt` (the Docker image doesn't have them).
 - Tests use in-memory SQLite (`sqlite+aiosqlite:///:memory:`) with `Base.metadata.create_all` and seed their own ORM rows; LLM calls are monkeypatched on `app.agent.agent`.
 
 Frontend (run from `frontend/`):
 
 ```bash
-# .env.local: copy the frontend block of the root .env_example (README's .env.local.example isn't in the repo).
+cp .env.local.example .env.local   # once
 # NEXT_PUBLIC_* vars are baked in at build time.
 npm run dev       # next dev --webpack
 npm run build     # production build check
