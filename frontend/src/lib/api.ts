@@ -133,10 +133,10 @@ export interface LoginResponse {
   role: UserRole;
 }
 
-export async function login(employee_code: string): Promise<LoginResponse> {
+export async function login(employee_code: string, password: string): Promise<LoginResponse> {
   const data = await request<LoginResponse>("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ employee_code }),
+    body: JSON.stringify({ employee_code, password }),
   });
   localStorage.setItem("chathrms_token", data.access_token);
   localStorage.setItem("chathrms_user", JSON.stringify(data));
@@ -351,6 +351,7 @@ export interface EmployeeCreateRequest {
   level?: string;
   base_salary?: number;
   role?: UserRole;
+  password?: string; // required on create; on update, omit to keep the current one
 }
 
 export async function createEmployee(data: EmployeeCreateRequest): Promise<Employee> {
@@ -370,6 +371,33 @@ export async function updateEmployee(id: number, data: Partial<EmployeeCreateReq
 export async function deleteEmployee(id: number): Promise<{ message: string }> {
   return request<{ message: string }>(`/api/admin/employees/${id}`, {
     method: "DELETE",
+  });
+}
+
+export interface LlmConfig {
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_hint: string | null; // e.g. "…a1b2"; the key itself is never returned
+  source: "database" | "env";
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface LlmConfigUpdateRequest {
+  base_url: string;
+  model: string;
+  api_key: string | null; // null keeps the current key
+}
+
+export async function getLlmConfig(): Promise<LlmConfig> {
+  return request<LlmConfig>("/api/admin/llm-config");
+}
+
+export async function updateLlmConfig(data: LlmConfigUpdateRequest): Promise<LlmConfig> {
+  return request<LlmConfig>("/api/admin/llm-config", {
+    method: "PUT",
+    body: JSON.stringify(data),
   });
 }
 

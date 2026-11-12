@@ -7,11 +7,12 @@ import { getEmployees, getDocuments, uploadDocument, getAllTickets, createEmploy
 import { DEFAULT_EMPLOYEE_ROLE, EMPLOYEE_ROLE_OPTIONS, isAdminRole, TICKET_STATUSES, type ReviewableTicketStatus } from "@/lib/hrms-domain";
 import { getTicketTypeLabel } from "@/lib/tickets";
 import { APP_NAME } from "@/lib/app-config";
-import { X, LayoutDashboard, Users, Ticket, BookOpen, LogOut, MessageSquare } from 'lucide-react';
+import { X, LayoutDashboard, Users, Ticket, BookOpen, LogOut, MessageSquare, Bot } from 'lucide-react';
 import Dashboard from "@/components/admin/Dashboard";
 import Employees from "@/components/admin/Employees";
 import Tickets from "@/components/admin/Tickets";
 import KnowledgeBase from "@/components/admin/KnowledgeBase";
+import LlmSettings from "@/components/admin/LlmSettings";
 
 interface NavItemProps {
     active: boolean;
@@ -77,6 +78,7 @@ function createEmptyEmployeeForm(): EmployeeCreateRequest {
         position: "",
         level: "",
         role: DEFAULT_EMPLOYEE_ROLE,
+        password: "",
     };
 }
 
@@ -89,7 +91,7 @@ export default function AdminPage() {
     const [loadingEmps, setLoadingEmps] = useState(true);
     const [loadingTickets, setLoadingTickets] = useState(true);
     const [loadingDocuments, setLoadingDocuments] = useState(true);
-    const [activeTab, setActiveTab] = useState<"dashboard" | "employees" | "tickets" | "documents">("dashboard");
+    const [activeTab, setActiveTab] = useState<"dashboard" | "employees" | "tickets" | "documents" | "llm">("dashboard");
     const [uploading, setUploading] = useState(false);
     const [updatingTicketId, setUpdatingTicketId] = useState<number | null>(null);
     const [uploadMsg, setUploadMsg] = useState("");
@@ -246,6 +248,7 @@ export default function AdminPage() {
             position: emp.position || "",
             level: emp.level || "",
             role: emp.role,
+            password: "",
         });
         setIsModalOpen(true);
     };
@@ -289,7 +292,8 @@ export default function AdminPage() {
         e.preventDefault();
         try {
             if (editingEmpId) {
-                const updated = await updateEmployee(editingEmpId, empForm);
+                const { password, ...profile } = empForm;
+                const updated = await updateEmployee(editingEmpId, password ? empForm : profile);
                 setEmployees(prev => prev.map(emp => emp.id === editingEmpId ? updated : emp));
             } else {
                 const created = await createEmployee(empForm);
@@ -410,6 +414,12 @@ export default function AdminPage() {
                         icon={<BookOpen size={18} />}
                         label="Knowledge Base"
                     />
+                    <NavItem
+                        active={activeTab === 'llm'}
+                        onClick={() => setActiveTab('llm')}
+                        icon={<Bot size={18} />}
+                        label="LLM Settings"
+                    />
                 </div>
 
                 <div className="p-4 border-t border-gray-100 flex flex-col gap-1">
@@ -433,7 +443,7 @@ export default function AdminPage() {
                 {/* Top Header */}
                 <header className="h-16 px-8 flex items-center justify-between border-b border-gray-200 bg-white sticky top-0 z-10">
                     <h1 className="text-xl font-semibold capitalize tracking-tight">
-                        {activeTab === "documents" ? "Knowledge Base" : activeTab.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
+                        {activeTab === "documents" ? "Knowledge Base" : activeTab === "llm" ? "LLM Settings" : activeTab.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}
                     </h1>
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-3">
@@ -450,6 +460,7 @@ export default function AdminPage() {
                     {activeTab === 'employees' && <Employees employees={employees} openAddModal={openAddModal} openEditModal={openEditModal} handleDelete={handleDelete} getDeleteBlockReason={getDeleteBlockReason} loading={loadingEmps} />}
                     {activeTab === 'tickets' && <Tickets tickets={tickets} getEmployeeLabel={(id) => getEmployeeLabel(id, employees)} handleTicketStatusChange={handleTicketStatusChange} updatingTicketId={updatingTicketId} loading={loadingTickets} formatTicketCreatedAt={formatTicketCreatedAt} />}
                     {activeTab === 'documents' && <KnowledgeBase documents={documents} loading={loadingDocuments} uploading={uploading} uploadMsg={uploadMsg} error={error} handleUpload={handleUpload} handleDeleteDocument={handleDeleteDocument} getDocumentSourceLabel={getDocumentSourceLabel} formatBytes={formatBytes} />}
+                    {activeTab === 'llm' && <LlmSettings />}
                 </div>
             </main>
 
@@ -488,6 +499,10 @@ export default function AdminPage() {
                                             <option key={option.value} value={option.value}>{option.label}</option>
                                         ))}
                                     </select>
+                                </label>
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[13px] font-semibold text-gray-900">{editingEmpId ? "New Password" : "Password"}</span>
+                                    <input type="password" required={!editingEmpId} minLength={8} autoComplete="new-password" placeholder={editingEmpId ? "Leave blank to keep the current password" : "At least 8 characters"} value={empForm.password ?? ""} onChange={e => setEmpForm(p => ({ ...p, password: e.target.value }))} className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all" />
                                 </label>
                             </div>
                             <div className="pt-2">

@@ -3,6 +3,7 @@
 import os
 import shutil
 import tempfile
+import time
 import uuid
 from typing import List, Optional
 
@@ -201,6 +202,8 @@ async def chat(
     )
     await _persist_user_message(conversation_id, display_message, db, session=session)
 
+    trace: dict = {}
+    started = time.perf_counter()
     result = await process_chat(
         message=final_message,
         employee_id=current_user.id,
@@ -208,7 +211,9 @@ async def chat(
         role=current_user.role,
         db=db,
         chat_history=chat_history,
+        trace=trace,
     )
+    trace["duration_ms"] = round((time.perf_counter() - started) * 1000)
 
     await _persist_assistant_message(conversation_id, result["response"], db)
 
@@ -216,6 +221,7 @@ async def chat(
         response=result["response"],
         tool_call=result.get("tool_call"),
         conversation_id=conversation_id,
+        trace=trace,
     )
 
 @router.get("/sessions", response_model=List[ChatSessionResponse])

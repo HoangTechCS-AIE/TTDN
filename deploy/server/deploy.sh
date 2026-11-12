@@ -46,7 +46,7 @@ cd "$DEPLOY_PATH"
 [[ -f frontend/.env.local ]] || fail "Missing frontend/.env.local on the server"
 
 if ! git diff --quiet || ! git diff --cached --quiet; then
-    fail "Deploy checkout has local tracked changes. Use a dedicated clean checkout for CI/CD."
+    fail "Deploy checkout has local tracked changes. Use a dedicated clean checkout for deploys."
 fi
 
 if [[ -n "$(git ls-files --others --exclude-standard)" ]]; then

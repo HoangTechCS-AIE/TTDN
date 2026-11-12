@@ -5,6 +5,7 @@ import re
 import unicodedata
 import threading
 from collections import Counter
+from contextvars import ContextVar
 from typing import List
 
 from langchain_core.documents import Document
@@ -24,6 +25,10 @@ STOP_WORDS = {
     "khong", "tai", "neu", "den", "tu", "vui", "long", "gi", "hoi",
 }
 
+
+# Search results of the current chat request; process_chat points it at trace["context"], which the
+# eval portal judges Groundedness against.
+retrieved_context: ContextVar[list | None] = ContextVar("retrieved_context", default=None)
 
 _CACHED_CHUNKS = []
 _CACHED_STATE = None
@@ -111,9 +116,17 @@ def format_policy_documents(documents: List[Document]) -> str:
     return "\n\n".join(formatted_chunks)
 
 
+def _format_and_remember(documents: List[Document]) -> str:
+    text = format_policy_documents(documents)
+    found = retrieved_context.get()
+    if found is not None and documents:
+        found.append(text)
+    return text
+
+
 def search_policies_lexical_only(query: str, k: int = 6) -> str:
     """Search only the local lexical index for a fast no-network fallback."""
-    return format_policy_documents(lexical_search_policies(query, k=k))
+    return _format_and_remember(lexical_search_policies(query, k=k))
 
 
 def search_policies(query: str, k: int = 6) -> str:
@@ -149,4 +162,4 @@ def search_policies(query: str, k: int = 6) -> str:
     sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
     final_docs = [doc_map[chunk_id] for chunk_id, score in sorted_chunks[:k]]
 
-    return format_policy_documents(final_docs)
+    return _format_and_remember(final_docs)
