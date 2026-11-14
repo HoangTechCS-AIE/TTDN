@@ -1,6 +1,7 @@
 "use client";
 
 import { ChartToolCall } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 interface InlinePieChartProps {
   toolCall: ChartToolCall;
@@ -35,6 +36,7 @@ function formatPercent(value: number, total: number): string {
 
 function PieChart({ toolCall, total }: { toolCall: ChartToolCall; total: number }) {
   const gradient = buildConicGradient(toolCall, total);
+  const t = useT();
 
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
@@ -46,7 +48,7 @@ function PieChart({ toolCall, total }: { toolCall: ChartToolCall; total: number 
           <div className="absolute inset-[24%] rounded-full bg-surface shadow-[inset_0_1px_6px_rgba(0,0,0,0.05)]" />
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-              Total
+              {t("Total", "Tổng")}
             </span>
             <span className="mt-1 text-3xl font-semibold tracking-tight text-on-surface">
               {total}
@@ -202,6 +204,7 @@ function SeriesCards({
   total: number;
   compact?: boolean;
 }) {
+  const t = useT();
   return (
     <div className="flex-1">
       <div className={`grid gap-3 ${compact ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -218,7 +221,7 @@ function SeriesCards({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-on-surface">{item.label}</p>
                 <p className="text-xs text-on-surface-variant">
-                  {formatPercent(item.value, total)} of total
+                  {t(`${formatPercent(item.value, total)} of total`, `${formatPercent(item.value, total)} trên tổng`)}
                 </p>
               </div>
               <span className="text-lg font-semibold tracking-tight text-on-surface">
@@ -234,6 +237,7 @@ function SeriesCards({
 
 export default function InlinePieChart({ toolCall }: InlinePieChartProps) {
   const total = toolCall.series.reduce((sum, item) => sum + item.value, 0);
+  const t = useT();
 
   return (
     <div className="rounded-[26px] border border-outline/70 bg-surface-container-low/60 px-4 py-5 shadow-[0_10px_24px_rgba(17,24,39,0.03)]">
@@ -241,7 +245,7 @@ export default function InlinePieChart({ toolCall }: InlinePieChartProps) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-              Analytics
+              {t("Analytics", "Thống kê")}
             </p>
             <p className="mt-2 text-sm font-semibold text-on-surface">{toolCall.title}</p>
             {toolCall.description && (
@@ -252,7 +256,7 @@ export default function InlinePieChart({ toolCall }: InlinePieChartProps) {
           </div>
           <div className="rounded-2xl border border-outline/60 bg-white px-3 py-2 text-right">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-on-surface-variant">
-              Total
+              {t("Total", "Tổng")}
             </p>
             <p className="text-2xl font-semibold tracking-tight text-on-surface">{total}</p>
           </div>

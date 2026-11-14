@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import InlinePieChart from "@/components/InlinePieChart";
 import { Check, Copy, ThumbsUp, ThumbsDown } from "lucide-react";
+import { useLang, useT } from "@/lib/i18n";
 
 interface ChatMessageProps {
     role: "user" | "assistant";
@@ -103,14 +104,15 @@ export default function ChatMessage({
     const isUser = role === "user";
     const { sanitized, pendingFormType } = parsePendingForm(content);
     const bilingualContent = !isUser ? parseBilingualContent(sanitized) : null;
-    const hasEnglishPrimary = Boolean(bilingualContent?.english);
-    const hasVietnameseSupplement = Boolean(bilingualContent?.vietnamese && bilingualContent?.english);
-    const primaryContent = bilingualContent
-        ? hasEnglishPrimary
-            ? bilingualContent.english
-            : bilingualContent.vietnamese
-        : sanitized;
-    const [showVietnamese, setShowVietnamese] = useState(false);
+    const lang = useLang();
+    const t = useT();
+    // The UI language's part is primary; the other language is the reveal-on-demand supplement.
+    const [firstPart, secondPart] = lang === "vi"
+        ? [bilingualContent?.vietnamese, bilingualContent?.english]
+        : [bilingualContent?.english, bilingualContent?.vietnamese];
+    const hasSupplement = Boolean(firstPart && secondPart);
+    const primaryContent = bilingualContent ? firstPart || secondPart || "" : sanitized;
+    const [showSupplement, setShowSupplement] = useState(false);
     const [copied, setCopied] = useState(false);
     const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
 
@@ -140,12 +142,12 @@ export default function ChatMessage({
                 <div className="rounded-3xl border border-outline/70 bg-white px-5 py-4 shadow-[0_10px_28px_rgba(17,24,39,0.04)] sm:px-6 sm:py-5">
                     <MessageBody content={primaryContent} />
 
-                    {hasVietnameseSupplement && showVietnamese && (
+                    {hasSupplement && showSupplement && (
                         <div className="mt-5 border-t border-outline/60 pt-4">
                             <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                Vietnamese
+                                {t("Vietnamese", "English")}
                             </div>
-                            <MessageBody content={bilingualContent!.vietnamese} secondary />
+                            <MessageBody content={secondPart!} secondary />
                         </div>
                     )}
 
@@ -161,33 +163,33 @@ export default function ChatMessage({
                                 onClick={() => onConfirm(true)}
                                 className="inline-flex h-10 min-w-[112px] items-center justify-center rounded-xl bg-primary px-4 text-[13px] font-medium text-on-primary transition hover:opacity-90"
                             >
-                                Yes
+                                {t("Yes", "Có")}
                             </button>
                             <button
                                 onClick={() => onConfirm(false)}
                                 className="inline-flex h-10 min-w-[112px] items-center justify-center rounded-xl border border-outline bg-surface px-4 text-[13px] font-medium text-on-surface transition hover:bg-surface-container-low"
                             >
-                                No
+                                {t("No", "Không")}
                             </button>
                         </div>
                     )}
 
-                    {(hasVietnameseSupplement || bilingualContent?.source) && (
+                    {(hasSupplement || bilingualContent?.source) && (
                         <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px] text-on-surface-variant">
-                            {hasVietnameseSupplement && (
+                            {hasSupplement && (
                                 <button
                                     type="button"
-                                    onClick={() => setShowVietnamese((value) => !value)}
+                                    onClick={() => setShowSupplement((value) => !value)}
                                     className="inline-flex items-center rounded-full border border-outline/80 px-2.5 py-1 font-medium transition hover:bg-surface-container-low"
-                                    aria-expanded={showVietnamese}
+                                    aria-expanded={showSupplement}
                                 >
-                                    {showVietnamese ? "Hide VIE" : "Show VIE"}
+                                    {showSupplement ? t("Hide VIE", "Ẩn EN") : t("Show VIE", "Hiện EN")}
                                 </button>
                             )}
 
                             {bilingualContent?.source && (
                                 <span className="truncate rounded-full bg-surface-container-low px-2.5 py-1">
-                                    Source: {bilingualContent.source}
+                                    {t("Source:", "Nguồn:")} {bilingualContent.source}
                                 </span>
                             )}
                         </div>
@@ -198,7 +200,7 @@ export default function ChatMessage({
                     <button
                         onClick={handleCopy}
                         className="flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container-low"
-                        title={copied ? "Copied" : "Copy"}
+                        title={copied ? t("Copied", "Đã sao chép") : t("Copy", "Sao chép")}
                     >
                         {copied ? <Check size={15} strokeWidth={1.5} /> : <Copy size={15} strokeWidth={1.5} />}
                     </button>
@@ -208,7 +210,7 @@ export default function ChatMessage({
                             ? "bg-primary/10 text-primary"
                             : "text-on-surface-variant hover:bg-surface-container-low"
                             }`}
-                        title="Helpful"
+                        title={t("Helpful", "Hữu ích")}
                     >
                         <ThumbsUp size={15} strokeWidth={1.5} />
                     </button>
@@ -218,7 +220,7 @@ export default function ChatMessage({
                             ? "bg-error/10 text-error"
                             : "text-on-surface-variant hover:bg-surface-container-low"
                             }`}
-                        title="Not accurate"
+                        title={t("Not accurate", "Chưa chính xác")}
                     >
                         <ThumbsDown size={15} strokeWidth={1.5} />
                     </button>

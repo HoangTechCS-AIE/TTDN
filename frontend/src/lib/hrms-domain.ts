@@ -1,3 +1,5 @@
+import type { Lang } from "@/lib/i18n";
+
 type ValueOf<T> = T[keyof T];
 
 export const USER_ROLES = {
@@ -12,17 +14,19 @@ export const DEFAULT_EMPLOYEE_ROLE = USER_ROLES.employee;
 export const EMPLOYEE_ROLE_OPTIONS: ReadonlyArray<{
   value: UserRole;
   label: string;
+  labelVi: string;
 }> = [
-  { value: USER_ROLES.employee, label: "Employee" },
-  { value: USER_ROLES.admin, label: "Admin" },
+  { value: USER_ROLES.employee, label: "Employee", labelVi: "Nhân viên" },
+  { value: USER_ROLES.admin, label: "Admin", labelVi: "Quản trị viên" },
 ];
 
 export function isAdminRole(role?: string | null): boolean {
   return role === USER_ROLES.admin;
 }
 
-export function getUserRoleLabel(role?: string | null): string {
-  return isAdminRole(role) ? "Admin" : "Employee";
+export function getUserRoleLabel(role?: string | null, lang: Lang = "en"): string {
+  const option = EMPLOYEE_ROLE_OPTIONS[isAdminRole(role) ? 1 : 0];
+  return lang === "vi" ? option.labelVi : option.label;
 }
 
 export function getUserRoleBadgeClasses(role?: string | null): string {

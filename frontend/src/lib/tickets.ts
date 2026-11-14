@@ -1,4 +1,5 @@
 import { TicketResponse } from "@/lib/api";
+import type { Lang } from "@/lib/i18n";
 import { TICKET_STATUSES, TICKET_TYPES, type TicketStatus } from "@/lib/hrms-domain";
 
 type TicketLike = Pick<TicketResponse, "ticket_type" | "payload">;
@@ -6,15 +7,19 @@ type TicketLike = Pick<TicketResponse, "ticket_type" | "payload">;
 const TICKET_CATEGORY_METADATA = {
   leave_paid: {
     label: "Paid Leave",
+    labelVi: "Nghỉ có lương",
   },
   leave_unpaid: {
     label: "Unpaid Leave",
+    labelVi: "Nghỉ không lương",
   },
   missing_check_in: {
     label: "Miss Check-in",
+    labelVi: "Quên chấm công vào",
   },
   missing_check_out: {
     label: "Miss Check-out",
+    labelVi: "Quên chấm công ra",
   },
 } as const;
 
@@ -48,14 +53,14 @@ function getTicketCategoryKey(ticket: TicketLike): TicketCategoryKey | string {
   return ticket.ticket_type;
 }
 
-export function getTicketTypeLabel(ticket: TicketLike) {
+export function getTicketTypeLabel(ticket: TicketLike, lang: Lang = "en") {
   const categoryKey = getTicketCategoryKey(ticket);
-  return hasTicketCategoryKey(categoryKey)
-    ? TICKET_CATEGORY_METADATA[categoryKey].label
-    : ticket.ticket_type;
+  if (!hasTicketCategoryKey(categoryKey)) return ticket.ticket_type;
+  const metadata = TICKET_CATEGORY_METADATA[categoryKey];
+  return lang === "vi" ? metadata.labelVi : metadata.label;
 }
 
-export function getTicketSummary(ticket: TicketLike) {
+export function getTicketSummary(ticket: TicketLike, lang: Lang = "en") {
   if (ticket.ticket_type === TICKET_TYPES.leave) {
     const start = ticket.payload.date_from || "-";
     const end = ticket.payload.date_to || "-";
@@ -67,8 +72,8 @@ export function getTicketSummary(ticket: TicketLike) {
     const expectedTime = ticket.payload.expected_time || "-";
     const checkLabel =
       normalizeCheckType(ticket.payload.check_type) === "check_out"
-        ? "Expected check-out"
-        : "Expected check-in";
+        ? (lang === "vi" ? "Giờ ra dự kiến" : "Expected check-out")
+        : (lang === "vi" ? "Giờ vào dự kiến" : "Expected check-in");
 
     return `${date} • ${checkLabel}: ${expectedTime}`;
   }
@@ -91,7 +96,14 @@ export function getTicketStatusClasses(status: TicketStatus | string) {
   return "bg-amber-100 text-amber-800";
 }
 
-export function formatTicketStatus(status: TicketStatus | string) {
+const TICKET_STATUS_VI: Record<string, string> = {
+  [TICKET_STATUSES.submitted]: "Đã gửi",
+  [TICKET_STATUSES.approved]: "Đã duyệt",
+  [TICKET_STATUSES.rejected]: "Từ chối",
+};
+
+export function formatTicketStatus(status: TicketStatus | string, lang: Lang = "en") {
+  if (lang === "vi" && TICKET_STATUS_VI[status]) return TICKET_STATUS_VI[status];
   return status
     .split("_")
     .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
