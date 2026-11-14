@@ -225,7 +225,9 @@ MAX_TOOL_SUMMARY_CONTEXT_CHARS = 1200
 # observed primary-path spread with headroom without lengthening that stall.
 PRIMARY_LLM_TIMEOUT_SECONDS = 30
 LLM_FALLBACK_TIMEOUT_SECONDS = 25
-LLM_ENDPOINT_PROBE_TIMEOUT_SECONDS = 1
+# TCP resends a lost SYN after 1s, so a 1s probe failed whenever the first SYN was dropped
+# (~14% of connects from the tester server to the LLM router) and answered offline. 3s covers one resend.
+LLM_ENDPOINT_PROBE_TIMEOUT_SECONDS = 3
 # Retrieval measures ~1.6s, but the query embedding is now a network call to the
 # configured embedding endpoint, so keep real headroom over the old 3s.
 POLICY_SEARCH_TIMEOUT_SECONDS = 8
