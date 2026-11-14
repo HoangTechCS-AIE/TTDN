@@ -24,6 +24,8 @@ import TypingIndicator from "@/components/TypingIndicator";
 import MyTicketsPanel from "@/components/MyTicketsPanel";
 import { APP_NAME, SUPPORT_HREF, SUPPORT_LABEL } from "@/lib/app-config";
 import { TICKET_STATUSES } from "@/lib/hrms-domain";
+import { useT } from "@/lib/i18n";
+import LangToggle from "@/components/LangToggle";
 import { FileCheck, User, CalendarX, History, Bot, Sidebar, X, SquarePen, Search, Ticket, Shield, MoreHorizontal, PinOff, Pin, Trash2, Menu } from "lucide-react";
 
 interface Message {
@@ -37,22 +39,30 @@ const QUICK_PROMPTS = [
     {
         icon: <FileCheck size={18} className="text-gray-600" />,
         title: "Policy lookup",
+        titleVi: "Tra cứu chính sách",
         description: "What is the holiday bonus policy?",
+        descriptionVi: "Chính sách thưởng lễ tết như thế nào?",
     },
     {
         icon: <User size={18} className="text-gray-600" />,
         title: "Employee profile",
+        titleVi: "Hồ sơ nhân viên",
         description: "Show me my contract details",
+        descriptionVi: "Cho tôi xem thông tin hợp đồng của tôi",
     },
     {
         icon: <CalendarX size={18} className="text-gray-600" />,
         title: "Leave request",
+        titleVi: "Nghỉ phép",
         description: "I want to create a leave request",
+        descriptionVi: "Tôi muốn tạo đơn xin nghỉ phép",
     },
     {
         icon: <History size={18} className="text-gray-600" />,
         title: "Attendance support",
+        titleVi: "Quên chấm công",
         description: "I forgot to check in yesterday",
+        descriptionVi: "Hôm qua tôi quên chấm công",
     },
 ];
 
@@ -61,6 +71,7 @@ const PINNED_SESSIONS_STORAGE_KEY_PREFIX = "chathrms_pinned_sessions";
 export default function ChatPage() {
     const { user, isAdmin, logout } = useAuth();
     const router = useRouter();
+    const t = useT();
     const chatShellWidthClass = "w-full max-w-[1180px]";
     const messageColumnWidthClass = "w-full max-w-[920px]";
     const collapsedSidebarWidthClass = "md:w-[72px]";
@@ -181,7 +192,7 @@ export default function ChatPage() {
     };
 
     const handleDeleteSession = async (sessionId: string) => {
-        const confirmed = window.confirm("Delete this conversation?");
+        const confirmed = window.confirm(t("Delete this conversation?", "Xóa cuộc trò chuyện này?"));
         if (!confirmed) {
             return;
         }
@@ -197,7 +208,7 @@ export default function ChatPage() {
             }
         } catch (err) {
             console.error("Failed to delete session", err);
-            window.alert(err instanceof Error ? err.message : "Cannot delete conversation");
+            window.alert(err instanceof Error ? err.message : t("Cannot delete conversation", "Không thể xóa cuộc trò chuyện"));
         }
     };
 
@@ -206,7 +217,7 @@ export default function ChatPage() {
             return;
         }
 
-        const confirmed = window.confirm("Delete all chat history?");
+        const confirmed = window.confirm(t("Delete all chat history?", "Xóa toàn bộ lịch sử trò chuyện?"));
         if (!confirmed) {
             return;
         }
@@ -219,7 +230,7 @@ export default function ChatPage() {
             handleNewChat();
         } catch (err) {
             console.error("Failed to delete all sessions", err);
-            window.alert(err instanceof Error ? err.message : "Cannot delete chat history");
+            window.alert(err instanceof Error ? err.message : t("Cannot delete chat history", "Không thể xóa lịch sử trò chuyện"));
         }
     };
 
@@ -316,7 +327,7 @@ export default function ChatPage() {
     };
 
     const handleSend = async (text: string, file?: File) => {
-        const displayMsg = file ? `[Attachment: ${file.name}]\n${text}` : text;
+        const displayMsg = file ? `[${t("Attachment", "Tệp đính kèm")}: ${file.name}]\n${text}` : text;
         const initialConversationId = conversationId;
         addMessage("user", displayMsg);
         setLoading(true);
@@ -352,7 +363,7 @@ export default function ChatPage() {
         } catch (err: unknown) {
             addMessage(
                 "assistant",
-                `Error: ${err instanceof Error ? err.message : "Connection failed"}`
+                `${t("Error", "Lỗi")}: ${err instanceof Error ? err.message : t("Connection failed", "Mất kết nối")}`
             );
         } finally {
             setLoading(false);
@@ -378,7 +389,7 @@ export default function ChatPage() {
 
     const activeSession = sessions.find((session) => session.id === conversationId);
     const currentConversationTitle =
-        activeSession?.title || (messages.length > 0 ? "Conversation" : "New chat");
+        activeSession?.title || (messages.length > 0 ? t("Conversation", "Cuộc trò chuyện") : t("New chat", "Cuộc trò chuyện mới"));
     const pinnedSessions = pinnedSessionIds
         .map((sessionId) => sessions.find((session) => session.id === sessionId))
         .filter((session): session is ChatSession => Boolean(session));
@@ -407,7 +418,7 @@ export default function ChatPage() {
                                     <p className="truncate text-[15px] font-semibold tracking-tight text-on-surface">
                                         {APP_NAME}
                                     </p>
-                                    <p className="text-[12px] text-on-surface-variant">HR copilot</p>
+                                    <p className="text-[12px] text-on-surface-variant">{t("HR copilot", "Trợ lý nhân sự")}</p>
                                 </div>
                             </div>
                         </div>
@@ -415,8 +426,8 @@ export default function ChatPage() {
                         <button
                             onClick={() => setDesktopSidebarOpen(true)}
                             className="hidden h-10 w-10 items-center justify-center rounded-2xl border border-outline/70 bg-white text-on-surface shadow-sm transition hover:bg-surface md:flex"
-                            title="Expand sidebar"
-                            aria-label="Expand sidebar"
+                            title={t("Expand sidebar", "Mở rộng thanh bên")}
+                            aria-label={t("Expand sidebar", "Mở rộng thanh bên")}
                         >
                             <Sidebar size={15} strokeWidth={1.5} />
                         </button>
@@ -426,14 +437,14 @@ export default function ChatPage() {
                         <button
                             onClick={() => setSidebarOpen(false)}
                             className="flex h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:hidden"
-                            aria-label="Close sidebar"
+                            aria-label={t("Close sidebar", "Đóng thanh bên")}
                         >
                             <X size={19} strokeWidth={1.5} />
                         </button>
                         <button
                             onClick={() => setDesktopSidebarOpen(false)}
                             className="hidden h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-black/[0.04] md:flex"
-                            title="Collapse sidebar"
+                            title={t("Collapse sidebar", "Thu gọn thanh bên")}
                         >
                             <Sidebar size={15} strokeWidth={1.5} />
                         </button>
@@ -449,12 +460,12 @@ export default function ChatPage() {
                             onClick={handleNewChat}
                             className={`flex items-center rounded-2xl bg-[#EBEBEB] text-gray-900 transition hover:bg-gray-300 ${desktopSidebarOpen ? "w-full px-4 py-3" : "mx-auto h-11 w-11 justify-center rounded-2xl"
                                 }`}
-                            title={!desktopSidebarOpen ? "New chat" : undefined}
+                            title={!desktopSidebarOpen ? t("New chat", "Cuộc trò chuyện mới") : undefined}
                         >
                             <div className={`flex items-center ${desktopSidebarOpen ? "gap-2.5" : ""}`}>
                                 <SquarePen size={18} strokeWidth={1.5} />
                                 <span className={`text-[14px] font-medium ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
-                                    New chat
+                                    {t("New chat", "Cuộc trò chuyện mới")}
                                 </span>
                             </div>
                         </button>
@@ -463,10 +474,10 @@ export default function ChatPage() {
                     <div className="space-y-2">                        <button
                         className={`flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
                             }`}
-                        title={!desktopSidebarOpen ? "Search" : undefined}
+                        title={!desktopSidebarOpen ? t("Search", "Tìm kiếm") : undefined}
                     >
                         <Search size={18} strokeWidth={1.5} className="text-on-surface-variant" />
-                        <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>Search</span>
+                        <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>{t("Search", "Tìm kiếm")}</span>
                     </button>
 
                         <button
@@ -475,11 +486,11 @@ export default function ChatPage() {
                                 ? "border-outline/80 bg-white text-on-surface shadow-sm"
                                 : "border-transparent text-on-surface hover:bg-black/[0.04]"
                                 } ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"}`}
-                            title={!desktopSidebarOpen ? "My Tickets" : undefined}
+                            title={!desktopSidebarOpen ? t("My Tickets", "Đơn của tôi") : undefined}
                         >
                             <Ticket size={18} strokeWidth={1.5} className="text-on-surface-variant" />
                             <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
-                                My Tickets
+                                {t("My Tickets", "Đơn của tôi")}
                             </span>
                         </button>
 
@@ -488,11 +499,11 @@ export default function ChatPage() {
                                 onClick={() => router.push("/admin")}
                                 className={`relative flex items-center rounded-2xl border border-transparent text-on-surface transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-3 py-2.5" : "mx-auto h-11 w-11 justify-center"
                                     }`}
-                                title={!desktopSidebarOpen ? "Admin Panel" : undefined}
+                                title={!desktopSidebarOpen ? t("Admin Panel", "Trang quản trị") : undefined}
                             >
                                 <Shield size={18} strokeWidth={1.5} className="text-primary" />
                                 <span className={`text-[14px] ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
-                                    Admin Panel
+                                    {t("Admin Panel", "Trang quản trị")}
                                 </span>
                                 {pendingAdminTickets > 0 && (
                                     <span
@@ -509,14 +520,14 @@ export default function ChatPage() {
                     <div className={`flex min-h-0 flex-1 flex-col ${!desktopSidebarOpen ? "md:hidden" : ""}`}>
                         <div className="mb-2 flex items-center justify-between px-1">
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                                Recent chats
+                                {t("Recent chats", "Gần đây")}
                             </p>
                             <button
                                 onClick={handleDeleteAllSessions}
                                 disabled={sessions.length === 0}
                                 className="text-[11px] font-medium text-on-surface-variant transition hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                                Clear
+                                {t("Clear", "Xóa hết")}
                             </button>
                         </div>
 
@@ -544,7 +555,7 @@ export default function ChatPage() {
                                                     className={`truncate text-[13px] ${isActive ? "font-medium text-on-surface" : "text-on-surface"
                                                         }`}
                                                 >
-                                                    {session.title || "New chat"}
+                                                    {session.title || t("New chat", "Cuộc trò chuyện mới")}
                                                 </p>
                                             </div>
 
@@ -558,7 +569,7 @@ export default function ChatPage() {
                                                     }}
                                                     className={`flex h-7 w-7 items-center justify-center rounded-lg text-on-surface-variant transition hover:bg-surface-container-low hover:text-on-surface ${isMenuOpen || isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                                                         }`}
-                                                    title="More"
+                                                    title={t("More", "Thêm")}
                                                     aria-haspopup="menu"
                                                     aria-expanded={isMenuOpen}
                                                 >
@@ -575,7 +586,7 @@ export default function ChatPage() {
                                                             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-on-surface transition hover:bg-surface-container-low"
                                                         >
                                                             {isPinned ? <PinOff size={16} strokeWidth={1.5} className="text-on-surface-variant" /> : <Pin size={16} strokeWidth={1.5} className="text-on-surface-variant" />}
-                                                            <span>{isPinned ? "Unpin" : "Pin"}</span>
+                                                            <span>{isPinned ? t("Unpin", "Bỏ ghim") : t("Pin", "Ghim")}</span>
                                                         </button>
                                                         <button
                                                             onClick={(event) => {
@@ -585,7 +596,7 @@ export default function ChatPage() {
                                                             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-[#c13d62] transition hover:bg-[#fff1f5]"
                                                         >
                                                             <Trash2 size={16} strokeWidth={1.5} className="text-[#c13d62]" />
-                                                            <span>Delete</span>
+                                                            <span>{t("Delete", "Xóa")}</span>
                                                         </button>
                                                     </div>
                                                 )}
@@ -597,7 +608,7 @@ export default function ChatPage() {
 
                             {sessions.length === 0 && (
                                 <div className="rounded-2xl border border-dashed border-outline/80 px-3 py-4 text-[13px] text-on-surface-variant">
-                                    No conversations yet.
+                                    {t("No conversations yet.", "Chưa có cuộc trò chuyện nào.")}
                                 </div>
                             )}
                         </div>
@@ -612,7 +623,7 @@ export default function ChatPage() {
                         }}
                         className={`flex items-center rounded-2xl transition hover:bg-black/[0.04] ${desktopSidebarOpen ? "w-full gap-3 px-2 py-2" : "mx-auto h-11 w-11 justify-center rounded-full"
                             }`}
-                        title={!desktopSidebarOpen ? "Sign out" : undefined}
+                        title={!desktopSidebarOpen ? t("Sign out", "Đăng xuất") : undefined}
                     >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0f766e] text-sm font-semibold text-white shadow-sm">
                             {user.full_name ? user.full_name.charAt(0).toUpperCase() : "U"}
@@ -621,7 +632,7 @@ export default function ChatPage() {
                             <p className="truncate text-left text-[14px] font-medium text-on-surface">
                                 {user.full_name}
                             </p>
-                            <p className="truncate text-left text-[12px] text-on-surface-variant">Sign out</p>
+                            <p className="truncate text-left text-[12px] text-on-surface-variant">{t("Sign out", "Đăng xuất")}</p>
                         </div>
                     </button>
                 </div>
@@ -644,23 +655,26 @@ export default function ChatPage() {
                             <button
                                 onClick={() => setSidebarOpen(true)}
                                 className="absolute left-0 flex h-9 w-9 items-center justify-center rounded-xl text-on-surface transition hover:bg-black/[0.04] md:hidden"
-                                aria-label="Open sidebar"
+                                aria-label={t("Open sidebar", "Mở thanh bên")}
                             >
                                 <Menu size={20} strokeWidth={1.5} />
                             </button>
 
-                            <div className="flex-1 flex items-center justify-center text-center">
-                                <h1 className="text-lg font-semibold tracking-wide text-gray-800">
+                            <div className="flex min-w-0 flex-1 items-center justify-center pl-11 pr-48 text-center md:px-20">
+                                <h1 className="truncate text-lg font-semibold tracking-wide text-gray-800">
                                     {currentConversationTitle}
                                 </h1>
                             </div>
 
-                            <button
-                                onClick={handleNewChat}
-                                className="absolute right-0 inline-flex h-9 items-center rounded-full border border-outline/80 bg-white px-3 text-[12px] font-medium text-on-surface shadow-sm transition hover:bg-surface md:hidden"
-                            >
-                                New chat
-                            </button>
+                            <div className="absolute right-0 flex items-center gap-2">
+                                <LangToggle />
+                                <button
+                                    onClick={handleNewChat}
+                                    className="inline-flex h-9 items-center rounded-full border border-outline/80 bg-white px-3 text-[12px] font-medium text-on-surface shadow-sm transition hover:bg-surface md:hidden"
+                                >
+                                    {t("New chat", "Trò chuyện mới")}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </header>
@@ -671,12 +685,15 @@ export default function ChatPage() {
                             {messages.length === 0 && (
                                 <div className="w-full max-w-3xl flex flex-col mt-12 md:mt-24 mx-auto animate-fade-in">
                                     <div className="mb-8">
-                                        <h2 className="text-[11px] font-bold text-gray-500 tracking-widest uppercase mb-3 px-1">HR Copilot</h2>
+                                        <h2 className="text-[11px] font-bold text-gray-500 tracking-widest uppercase mb-3 px-1">{t("HR Copilot", "Trợ lý nhân sự")}</h2>
                                         <h3 className="text-3xl md:text-4xl font-semibold text-gray-900 leading-tight mb-4">
-                                            Hello {user.full_name}, <br /> how can I help today?
+                                            {t("Hello", "Xin chào")} {user.full_name}, <br /> {t("how can I help today?", "hôm nay tôi có thể giúp gì cho bạn?")}
                                         </h3>
                                         <p className="text-gray-600 text-[15px]">
-                                            Ask about policy, employee information, analytics, attendance, or start a ticket from one place.
+                                            {t(
+                                                "Ask about policy, employee information, analytics, attendance, or start a ticket from one place.",
+                                                "Hỏi về chính sách, thông tin nhân viên, thống kê, chấm công, hoặc tạo đơn ngay tại một nơi."
+                                            )}
                                         </p>
                                     </div>
 
@@ -684,7 +701,7 @@ export default function ChatPage() {
                                         {QUICK_PROMPTS.map((prompt, idx) => (
                                             <button
                                                 key={idx}
-                                                onClick={() => handleSend(prompt.description)}
+                                                onClick={() => handleSend(t(prompt.description, prompt.descriptionVi))}
                                                 className="flex flex-col text-left p-4 bg-white rounded-2xl border border-gray-200 hover:border-gray-300 hover:shadow-sm transition-all group"
                                             >
                                                 <div className="flex items-center gap-3 mb-2">
@@ -692,11 +709,11 @@ export default function ChatPage() {
                                                         {prompt.icon}
                                                     </div>
                                                     <span className="font-medium text-gray-900 text-[14px]">
-                                                        {prompt.title}
+                                                        {t(prompt.title, prompt.titleVi)}
                                                     </span>
                                                 </div>
                                                 <p className="text-gray-500 text-[13px] pl-1">
-                                                    {prompt.description}
+                                                    {t(prompt.description, prompt.descriptionVi)}
                                                 </p>
                                             </button>
                                         ))}
@@ -711,7 +728,7 @@ export default function ChatPage() {
                                     content={msg.content}
                                     toolCall={msg.toolCall}
                                     isLastMessage={index === messages.length - 1}
-                                    onConfirm={(accept) => handleSend(accept ? "Yes" : "No")}
+                                    onConfirm={(accept) => handleSend(accept ? t("Yes", "Có") : t("No", "Không"))}
                                 />
                             ))}
 
@@ -737,7 +754,7 @@ export default function ChatPage() {
                             <ChatInput
                                 onSend={handleSend}
                                 disabled={loading}
-                                placeholder={`Ask ${APP_NAME} anything...`}
+                                placeholder={t(`Ask ${APP_NAME} anything...`, `Hỏi ${APP_NAME} bất cứ điều gì...`)}
                             />
                             <p className="mt-2 px-1 text-[11px] leading-relaxed text-on-surface-variant">
                                 {APP_NAME} là trợ lý AI — thông tin có thể chưa chính xác, vui lòng

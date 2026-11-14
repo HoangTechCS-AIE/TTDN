@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Paperclip, ArrowUp, FileText, X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface ChatInputProps {
     onSend: (message: string, file?: File) => void;
@@ -15,6 +16,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const shouldRestoreFocusRef = useRef(false);
+    const t = useT();
 
     const focusTextarea = useCallback(() => {
         window.requestAnimationFrame(() => {
@@ -46,7 +48,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
         if (disabled) return;
 
         shouldRestoreFocusRef.current = true;
-        onSend(trimmed || "Please check the attached document.", attachedFile || undefined);
+        onSend(trimmed || t("Please check the attached document.", "Vui lòng xem tài liệu đính kèm."), attachedFile || undefined);
         setValue("");
         setAttachedFile(null);
         focusTextarea();
@@ -63,7 +65,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
         const file = e.target.files?.[0];
         if (file) {
             if (!file.name.endsWith(".docx")) {
-                alert("Only .docx files are supported.");
+                alert(t("Only .docx files are supported.", "Chỉ hỗ trợ tệp .docx."));
                 return;
             }
             setAttachedFile(file);
@@ -100,20 +102,20 @@ export default function ChatInput({ onSend, disabled, placeholder }: ChatInputPr
                     onClick={() => fileInputRef.current?.click()}
                     disabled={disabled}
                     className="p-3.5 pl-4 px-3 text-gray-400 hover:text-gray-600 rounded-l-full flex-shrink-0 transition-colors disabled:opacity-50"
-                    title="Attach .docx file"
+                    title={t("Attach .docx file", "Đính kèm tệp .docx")}
                 >
                     <Paperclip size={18} />
                 </button>
 
                 <div className="flex min-h-[40px] flex-1 items-center py-3">
-                    <label className="sr-only" htmlFor="chat-input">Message ChatHRMS</label>
+                    <label className="sr-only" htmlFor="chat-input">{t("Message ChatHRMS", "Nhắn tin cho ChatHRMS")}</label>
                     <textarea
                         id="chat-input"
                         ref={textareaRef}
                         value={value}
                         onChange={(e) => setValue(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder={placeholder || (attachedFile ? "Add a message about this document..." : "Ask ChatHRMS anything...")}
+                        placeholder={placeholder || (attachedFile ? t("Add a message about this document...", "Thêm lời nhắn về tài liệu này...") : t("Ask ChatHRMS anything...", "Hỏi ChatHRMS bất cứ điều gì..."))}
                         rows={1}
                         className="flex w-full resize-none items-center overflow-hidden border-none bg-transparent px-1 text-[15px] leading-6 text-gray-800 outline-none placeholder:text-gray-400 focus:ring-0"
                         style={{ minHeight: "24px", maxHeight: "180px" }}
