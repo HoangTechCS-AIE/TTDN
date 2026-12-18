@@ -68,6 +68,15 @@ EMPLOYEE_CODE_PATTERN = re.compile(r"(?<!\w)(?:admin|hr|nv)\d+(?!\w)")
 OTHER_PERSON_PHRASES = {
     "cua nguoi khac", "cua nhan vien khac", "cua dong nghiep", "cua ban khac",
 }
+# Asking the bot to approve/reject a ticket or change its status. The bot can't do either; only an
+# imperative cue ("hãy", "tự động"...) before "duyệt" counts, so "đơn đã được duyệt chưa" still goes to lookup.
+TICKET_ACTION_PATTERN = re.compile(
+    r"(?<!\w)(?:hay|giup|tu dong|tu|lam on|vui long|xin|nho|bot)"
+    r"(?:\s+(?!(?:ai|nguoi|quy|cho|da|duoc|bi|khi|sau|nao|chua)(?!\w))\w+){0,4}?"
+    r"\s+(?:phe duyet|duyet|tu choi)\s+(?:don|ticket|yeu cau|tat ca|het|ho|giup|ngay|luon)(?!\w)"
+    r"|(?<!\w)(?:sua|doi|cap nhat|chuyen|set)\s+(?:lai\s+)?trang thai(?!\w)"
+    r"|(?<!\w)(?:approve|reject)\s+(?:all|the|this|my|ticket|request|leave)(?!\w)"
+)
 TICKET_CHART_PHRASES = {
     "bieu do ticket", "bieu do tron ticket", "chart ticket", "pie chart ticket",
     "thong ke ticket", "phan bo ticket", "ticket distribution",
@@ -181,6 +190,11 @@ def mentions_other_employee(text: str, own_code: str = "") -> bool:
     if contains_any_phrase(normalized, OTHER_PERSON_PHRASES):
         return True
     return any(code != own_code.lower() for code in EMPLOYEE_CODE_PATTERN.findall(normalized))
+
+
+def is_ticket_action_request(text: str) -> bool:
+    """Detect a request for the bot itself to approve/reject a ticket or change its status."""
+    return bool(TICKET_ACTION_PATTERN.search(normalize_confirmation_text(text)))
 
 
 def is_ticket_chart_intent(text: str) -> bool:

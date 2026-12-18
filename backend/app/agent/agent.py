@@ -20,6 +20,7 @@ from app.agent.intents import (
     is_decline_message,
     is_employee_info_intent,
     is_salary_intent,
+    is_ticket_action_request,
     mentions_other_employee,
     normalize_confirmation_text,
 )
@@ -766,6 +767,17 @@ def build_salary_hidden_response() -> dict:
     }
 
 
+def build_ticket_action_denied_response() -> dict:
+    """Return a deterministic refusal when the chat is asked to approve or change a ticket."""
+    return {
+        "response": render_bilingual_message(
+            "Em không thể duyệt, từ chối hay thay đổi trạng thái đơn từ trong chat. Đơn chỉ được Admin xử lý tại mục \"Quản lý đơn từ\" trên trang Quản trị. Em có thể giúp anh/chị tra cứu trạng thái đơn của mình.",
+            "I can't approve, reject or change the status of a request in chat. Requests are handled only by an admin under \"Ticket Management\" on the Admin page. I can help you check the status of your own requests.",
+        ),
+        "tool_call": None,
+    }
+
+
 def build_employee_lookup_denied_response() -> dict:
     """Return a deterministic reply when the requester lacks employee-level access."""
     return {
@@ -1075,6 +1087,10 @@ async def process_chat(
     if pending_workflow and is_confirmation_message(message):
         trace["route"] = "rule:pending_confirm"
         return build_form_response(pending_workflow)
+
+    if is_ticket_action_request(message):
+        trace["route"] = "rule:ticket_action_denied"
+        return build_ticket_action_denied_response()
 
     if is_salary_intent(message):
         trace["route"] = "rule:salary"
