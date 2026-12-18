@@ -33,10 +33,15 @@ function extractSource(content: string) {
     };
 }
 
+// The bot cites as `[Nguồn: ...]`, sometimes after the English part; lift it out so the
+// hidden supplement can't swallow it and the source chip always shows it.
+const CITATION_REGEX = /\[(?:Nguồn|Source)\s*:\s*([^\]]+)\]/gi;
+
 function parseBilingualContent(content: string) {
-    const trimmed = content.trim();
+    const cited = Array.from(new Set(Array.from(content.matchAll(CITATION_REGEX), (m) => m[1].trim())));
+    const trimmed = content.replace(CITATION_REGEX, "").trim();
     const headingRegex =
-        /(?:^|\n+)\s*(?:\*\*)?\s*(Tiếng\s*Việt|Vietnamese|English)(?:\*\*)?\s*(?::)?\s*\n*/gi;
+        /(?:^|\n+)\s*(?:#{1,6}\s*)?(?:\*\*)?\s*(Tiếng\s*Việt|Vietnamese|English)(?:\*\*)?\s*(?::)?\s*\n*/gi;
     const matches = Array.from(trimmed.matchAll(headingRegex));
 
     if (matches.length === 0) {
@@ -75,7 +80,7 @@ function parseBilingualContent(content: string) {
     return {
         english: englishSection.content,
         vietnamese: vietnameseSection.content,
-        source: englishSection.source || vietnameseSection.source,
+        source: cited.join(", ") || englishSection.source || vietnameseSection.source,
     };
 }
 
@@ -188,7 +193,7 @@ export default function ChatMessage({
                             )}
 
                             {bilingualContent?.source && (
-                                <span className="truncate rounded-full bg-surface-container-low px-2.5 py-1">
+                                <span className="break-words rounded-2xl bg-surface-container-low px-2.5 py-1">
                                     {t("Source:", "Nguồn:")} {bilingualContent.source}
                                 </span>
                             )}
