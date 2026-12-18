@@ -19,6 +19,11 @@ DECLINE_PHRASES = {
 CONTRACT_INTENT_TOKENS = {
     "hop dong", "hợp đồng", "contract", "hdld", "labor contract",
 }
+# Only the asker's own contract record; "hợp đồng vô thời hạn báo trước bao lâu" is a policy question.
+OWN_CONTRACT_MARKERS = {
+    "cua toi", "cua em", "cua minh", "toi dang", "em dang", "minh dang", "hien tai",
+    "het han", "ngay ky", "phu luc", "loai hop dong", "my contract",
+}
 LEAVE_CONTEXT_TOKENS = {
     "nghi phep", "nghỉ phép", "leave",
 }
@@ -57,13 +62,16 @@ EMPLOYEE_INFO_TOKENS = {
     "lich su check in", "lich su check out", "check in hom qua", "check out hom qua",
     "leave balance", "personal info", "my profile",
 }
-# Only asks for salary figures or payroll data; a bare "luong" also appears in policy
-# questions ("phụ cấp trả cùng kỳ lương", "xét tăng lương") that the docs answer.
+# Only asks for salary figures or payroll data. Policy questions that the docs answer
+# ("lương tháng trả ngày nào", "phiếu lương gửi khi nào", "nghỉ không lương", "chất lượng") pass.
 SALARY_INTENT_TOKENS = {
-    "muc luong", "bang luong", "phieu luong", "luong cua", "luong thang",
-    "luong hien", "du lieu luong", "salary", "payroll",
+    "muc luong", "bang luong", "du lieu luong", "salary", "payroll",
 }
-SALARY_AMOUNT_PATTERN = re.compile(r"(?<!\w)luong(?!\w).*(?<!\w)bao nhieu(?!\w)|(?<!\w)bao nhieu tien luong(?!\w)")
+SALARY_AMOUNT_PATTERN = re.compile(
+    r"(?<!\w)luong(?: thang(?: \w+)?)? cua(?!\w)"
+    r"|(?<!chat )(?<!khong )(?<!\w)luong(?! thuong)(?:\s+\w+){0,4}?\s+bao nhieu(?!\w)"
+    r"|(?<!\w)bao nhieu tien luong(?!\w)"
+)
 EMPLOYEE_CODE_PATTERN = re.compile(r"(?<!\w)(?:admin|hr|nv)\d+(?!\w)")
 OTHER_PERSON_PHRASES = {
     "cua nguoi khac", "cua nhan vien khac", "cua dong nghiep", "cua ban khac",
@@ -142,7 +150,9 @@ def is_decline_message(text: str) -> bool:
 def is_contract_intent(text: str) -> bool:
     """Detect when the user specifically asks for contract details."""
     normalized = normalize_confirmation_text(text)
-    return any(token in normalized for token in CONTRACT_INTENT_TOKENS)
+    return any(token in normalized for token in CONTRACT_INTENT_TOKENS) and contains_any_phrase(
+        normalized, OWN_CONTRACT_MARKERS
+    )
 
 
 def is_leave_intent(text: str) -> bool:

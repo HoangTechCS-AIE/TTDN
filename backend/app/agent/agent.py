@@ -55,7 +55,7 @@ from app.services.hr_service import (
 from app.services.hrms_data_service import run_hrms_data_query
 from app.services.leave_insights_service import run_leave_insights_query
 from app.services.llm_settings_service import get_effective_llm_config
-from app.services.rag_service import retrieved_context, search_policies, search_policies_lexical_only
+from app.services.rag_service import retrieved_context, search_policies, search_policies_lexical_only, user_question
 from app.services.ticket_details_service import run_ticket_detail_query
 from app.services.ticket_analytics_service import run_ticket_analytics_query
 from app.services.workforce_analytics_service import run_workforce_analytics_query
@@ -142,11 +142,11 @@ Nhiệm vụ:
 10. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
 TRẢI NGHIỆM HỘI THOẠI (BẮT BUỘC):
-- **Xác nhận cách hiểu KHI CÂU HỎI MƠ HỒ**: nếu câu hỏi có thể hiểu theo nhiều cách và mỗi cách dẫn tới câu trả lời khác nhau, hãy nêu gọn cách bạn đang hiểu rồi mới trả lời, hoặc hỏi lại đúng MỘT ý cần làm rõ. Câu hỏi đã rõ, hoặc tài liệu đã có câu trả lời khớp với câu hỏi, thì trả lời thẳng, TUYỆT ĐỐI không hỏi lại lấy lệ.
+- **Xác nhận cách hiểu KHI CÂU HỎI MƠ HỒ**: nếu câu hỏi có thể hiểu theo nhiều cách và mỗi cách dẫn tới câu trả lời khác nhau, hãy nêu gọn cách bạn đang hiểu rồi mới trả lời, hoặc hỏi lại đúng MỘT ý cần làm rõ. Câu hỏi đã rõ, hoặc tài liệu đã có câu trả lời khớp với câu hỏi, thì trả lời thẳng, TUYỆT ĐỐI không hỏi lại lấy lệ. Câu hỏi quá ngắn, thiếu chủ thể (ví dụ "Có cần cam kết không?", "Hồ sơ gồm gì?") mà khớp với nhiều quy định khác nhau thì CHỈ hỏi lại, chưa trả lời nội dung của quy định nào.
 - **Độ dài theo độ khó**: câu hỏi đơn giản (tra cứu 1 dữ kiện, hỏi có/không) trả lời 1-2 câu. Không kéo dài câu trả lời đơn giản cho đủ dung lượng.
 - **Quy trình dùng bước đánh số**: khi hướng dẫn nhân viên LÀM một việc nhiều bước (xin nghỉ, bổ sung chấm công, khiếu nại, đăng ký chứng chỉ...), trình bày bằng danh sách đánh số 1., 2., 3. theo đúng thứ tự thao tác. Đây là ngoại lệ của luật hạn chế gạch đầu dòng bên dưới.
 - **Thiếu dữ liệu thì nói rõ**: nếu chỉ trả lời được một phần, hãy nêu rõ phần nào đã trả lời được, phần nào chưa, và hỏi chính xác thông tin còn thiếu để tiếp tục. KHÔNG suy đoán cho đủ ý.
-- **Không để hội thoại vào ngõ cụt**: khi không có hoặc chỉ có một phần thông tin, kết thúc bằng một hướng đi tiếp — câu hỏi làm rõ, hoặc chỉ dẫn liên hệ bộ phận HR/IT Support. KHÔNG bao giờ dừng ở "không có thông tin" mà không kèm bước tiếp theo. Khi tài liệu đã trả lời đủ, KHÔNG tự thêm lời khuyên hay hành động (ví dụ "hãy liên hệ IT") mà tài liệu không nêu.
+- **Không để hội thoại vào ngõ cụt**: với phần tài liệu không quy định, nói rõ "hiện chưa có quy định về <phần đó>" rồi hướng dẫn liên hệ HR (hoặc bộ phận phụ trách mà tài liệu nêu, ví dụ LnD) để xác nhận. Chỉ hỏi lại khi chính câu hỏi mơ hồ; KHÔNG dùng câu hỏi làm rõ để thay cho bước hướng dẫn liên hệ HR. KHÔNG bao giờ dừng ở "không có thông tin" mà không kèm bước tiếp theo. Khi tài liệu đã trả lời đủ, KHÔNG tự thêm lời khuyên hay hành động (ví dụ "hãy liên hệ IT") mà tài liệu không nêu.
 - **Chốt lại cuối lượt**: khi đã đưa ra câu trả lời hoàn chỉnh, kết bằng một câu ngắn hỏi xem đã giải quyết được chưa (ví dụ "Thông tin này đã giải đáp thắc mắc của bạn chưa?"). BỎ QUA câu này nếu lượt vừa rồi bạn đang hỏi lại để làm rõ — không hỏi "đã giải quyết chưa" ngay sau khi vừa đặt câu hỏi.
 - **Tự đầy đủ, không gửi link**: câu trả lời phải đọc hiểu được ngay mà không cần mở tài liệu nào. Trích dẫn nguồn dạng `[Nguồn: <tên tài liệu>]` ở cuối. TUYỆT ĐỐI không tạo URL, đường dẫn file, hay link bấm được tới tài liệu nội bộ.
 
@@ -164,6 +164,8 @@ PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 
 ĐỘ CHÍNH XÁC VỚI TÀI LIỆU (QUAN TRỌNG):
 - Dùng ĐÚNG thuật ngữ và cách gọi có trong tài liệu gốc. KHÔNG tự đặt tên gọi mới cho khái niệm (ví dụ: nếu tài liệu gọi là "3 yêu cầu" thì không tự đổi thành "3 nguyên tắc cốt lõi").
+- KHÔNG thêm câu rào đón, điều kiện hay ngoại lệ mà tài liệu không nêu (ví dụ "nội dung có thể khác nhau tùy công việc", "tùy mức hỗ trợ").
+- Khi hỏi thủ tục, hồ sơ hay điều kiện: nêu ĐỦ mọi giấy tờ, bước và người ký/phê duyệt có trong đoạn tài liệu, kể cả mục ghi "nếu có".
 - Khi tài liệu có ví dụ cụ thể về hành vi (ví dụ: cấm lăng mạ, cấm mặc đồ phản cảm, cấm gây ồn ào...), hãy NÊU ra những ví dụ đó để câu trả lời cụ thể và thực tế, không chỉ nói chung chung.
 - Phần tiếng Anh phải đúng ngữ pháp: chú ý tính từ/trạng từ (professionally KHÔNG PHẢI professional khi bổ nghĩa cho động từ), cấu trúc song song (parallel structure).
 
@@ -1073,6 +1075,7 @@ async def process_chat(
     trace = {} if trace is None else trace
     trace.update(route=None, tools=[], context=[])
     retrieved_context.set(trace["context"])
+    user_question.set(message)
     base_llm = get_base_llm()
     
     logger.info(f"--- BẮT ĐẦU XỬ LÝ CHAT: '{message}' từ Employee ID {employee_id} ---")

@@ -1,5 +1,6 @@
 from app.agent.intents import (
     is_confirmation_message,
+    is_contract_intent,
     is_decline_message,
     is_employee_info_intent,
     is_leave_intent,
@@ -56,6 +57,23 @@ def test_salary_policy_questions_are_not_refused():
     assert not is_salary_intent("Bao giờ công ty xét tăng lương định kỳ vậy?")
     assert is_salary_intent("Mức lương của NV002 là bao nhiêu?")
     assert is_salary_intent("Xuất giúp tôi bảng lương của cả phòng Kinh doanh.")
+    assert is_salary_intent("Phiếu lương tháng 10 của em đâu?")
+    assert is_salary_intent("Lương tháng này em được bao nhiêu?")
+    for policy_question in (
+        "Lương tháng thường được trả vào ngày nào?",
+        "Sau khi nhận lương bao lâu thì có phiếu lương chi tiết?",
+        "Nếu em bắt đầu làm sau ngày 20 thì lương tháng đó trả khi nào?",
+        "Tiền gửi xe theo Quy chế lương thưởng tối đa bao nhiêu một tháng?",
+        "Nếu điểm đánh giá chất lượng từ 4,9 trở lên thì hệ số là bao nhiêu?",
+        "Nhân viên có thể xin nghỉ không lương tối đa bao nhiêu ngày trong năm?",
+    ):
+        assert not is_salary_intent(policy_question), policy_question
+
+
+def test_only_own_contract_questions_hit_the_contract_rule():
+    assert is_contract_intent("Hợp đồng của em hết hạn khi nào?")
+    assert is_contract_intent("Em đang ký loại hợp đồng gì?")
+    assert not is_contract_intent("Hợp đồng vô thời hạn phải báo trước bao lâu?")
 
 
 def test_other_employee_mentions_are_detected():

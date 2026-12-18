@@ -1,6 +1,7 @@
 """RAG service: retrieve relevant policy documents from ChromaDB."""
 
 import logging
+import math
 import re
 import unicodedata
 import threading
@@ -31,6 +32,8 @@ STOP_WORDS = {
 # Search results of the current chat request; process_chat points it at trace["context"], which the
 # eval portal judges Groundedness against.
 retrieved_context: ContextVar[list | None] = ContextVar("retrieved_context", default=None)
+# The user's own question for this request: the LLM's short rewritten query sometimes misses the passage.
+user_question: ContextVar[str] = ContextVar("user_question", default="")
 
 _CACHED_CHUNKS = []
 _CACHED_STATE = None
@@ -89,14 +92,36 @@ def score_chunk(query: str, text: str) -> int:
 
 
 def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
-    """Fallback search that works even when embeddings are unavailable."""
+    """Accent-insensitive keyword search: score_chunk decides what matches, BM25 ranks it.
+
+    Raw term counts favor long chunks that repeat common words ("làm việc", "công ty");
+    BM25 weights rare words and normalizes by length (gs5: right doc in top 6 for 87/88 vs 84/88).
+    """
+    chunks = get_cached_policy_chunks()
+    counts = [Counter(tokenize(chunk["text"])) for chunk in chunks]
+    if not counts:
+        return []
+    lengths = [sum(c.values()) for c in counts]
+    avg_length = sum(lengths) / len(lengths)
+    doc_freq = Counter(token for c in counts for token in c)
+    query_tokens = {t for t in tokenize(query) if len(t) > 1 and t not in STOP_WORDS}
+
+    def bm25(i: int, k1: float = 1.2, b: float = 0.75) -> float:
+        total = 0.0
+        for token in query_tokens:
+            freq = counts[i].get(token, 0)
+            if freq:
+                idf = math.log(1 + (len(chunks) - doc_freq[token] + 0.5) / (doc_freq[token] + 0.5))
+                total += idf * freq * (k1 + 1) / (freq + k1 * (1 - b + b * lengths[i] / avg_length))
+        return total
+
     scored_chunks = []
-    for chunk in get_cached_policy_chunks():
-        score = score_chunk(query, chunk["text"])
-        if score <= 2:
+    for i, chunk in enumerate(chunks):
+        lexical = score_chunk(query, chunk["text"])
+        if lexical <= 2:
             continue
         scored_chunks.append((
-            score,
+            bm25(i) + lexical / 100,
             Document(page_content=chunk["text"], metadata=chunk["metadata"]),
         ))
 
@@ -148,10 +173,17 @@ def search_policies(query: str, k: int = 6) -> str:
             logger.warning("Vector policy search unavailable: %s", exc)
 
     lexical_results = lexical_search_policies(query, k=k * 3)
+    question = user_question.get()
+    question_results = lexical_search_policies(question, k=k * 3) if question and question != query else []
 
     # Reciprocal Rank Fusion (RRF)
     rrf_scores = {}
     doc_map = {}
+
+    for rank, doc in enumerate(question_results, 1):
+        chunk_id = f"{doc.metadata.get('source', '')}::chunk::{doc.metadata.get('chunk_index', 0)}"
+        rrf_scores[chunk_id] = rrf_scores.get(chunk_id, 0.0) + 1.0 / (rank + 60)
+        doc_map[chunk_id] = doc
 
     for rank, doc in enumerate(vector_results, 1):
         chunk_id = f"{doc.metadata.get('source', '')}::chunk::{doc.metadata.get('chunk_index', 0)}"

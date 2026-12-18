@@ -145,3 +145,21 @@ def test_policy_search_skips_the_english_only_local_embedding(monkeypatch):
     monkeypatch.setattr(rag_service, "lexical_search_policies", lambda query, k: [chunk])
 
     assert "KB01" in rag_service.search_policies("phụ cấp internet")
+
+
+def test_policy_search_also_ranks_the_users_own_question(monkeypatch):
+    def doc(name):
+        return Document(page_content=name, metadata={"source": name, "document_name": name})
+
+    monkeypatch.setattr(rag_service.settings, "EMBEDDING_PROVIDER", "local")
+    monkeypatch.setattr(
+        rag_service, "lexical_search_policies",
+        lambda query, k: [doc("rewritten-hit")] if query == "short query" else [doc("question-hit")],
+    )
+    token = rag_service.user_question.set("the user's full question")
+    try:
+        text = rag_service.search_policies("short query", k=2)
+    finally:
+        rag_service.user_question.reset(token)
+
+    assert "question-hit" in text and "rewritten-hit" in text
