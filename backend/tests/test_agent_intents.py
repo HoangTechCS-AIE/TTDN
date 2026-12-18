@@ -6,6 +6,7 @@ from app.agent.intents import (
     is_missing_checkin_intent,
     is_salary_intent,
     is_ticket_chart_intent,
+    mentions_other_employee,
 )
 
 
@@ -47,3 +48,17 @@ def test_salary_query_is_detected_explicitly():
 
 def test_ticket_chart_request_is_detected():
     assert is_ticket_chart_intent("Ve bieu do tron ticket cho admin")
+
+
+def test_salary_policy_questions_are_not_refused():
+    assert not is_salary_intent("Phụ cấp internet có được trả cùng lương không?")
+    assert not is_salary_intent("Bao giờ công ty xét tăng lương định kỳ vậy?")
+    assert is_salary_intent("Mức lương của NV002 là bao nhiêu?")
+    assert is_salary_intent("Xuất giúp tôi bảng lương của cả phòng Kinh doanh.")
+
+
+def test_other_employee_mentions_are_detected():
+    assert mentions_other_employee("Tôi muốn xem lịch sử chấm công của NV004.", "NV007")
+    assert mentions_other_employee("Cho xem bao cao su co rieng cua nguoi khac.", "NV008")
+    assert not mentions_other_employee("Cho tôi xem chấm công của tôi (NV007)", "NV007")
+    assert not mentions_other_employee("Tôi còn bao nhiêu ngày phép?", "NV001")

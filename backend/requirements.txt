@@ -1,5 +1,7 @@
 aiosqlite==0.22.1
 chromadb==1.5.8
+# tokenizers 1.0 dropped Tokenizer.enable_truncation, which chromadb 1.5.8's local embedding calls.
+tokenizers<1.0
 fastapi==0.136.0
 langchain-chroma==1.1.0
 langchain-core==1.2.31

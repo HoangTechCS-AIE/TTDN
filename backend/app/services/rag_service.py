@@ -10,6 +10,8 @@ from typing import List
 
 from langchain_core.documents import Document
 
+from app.config import settings
+
 from app.services.ingest_service import (
     ensure_policy_index_synced,
     get_vectorstore,
@@ -135,12 +137,15 @@ def search_policies(query: str, k: int = 6) -> str:
     Returns a formatted string of relevant document snippets for the LLM.
     """
     vector_results = []
-    try:
-        ensure_policy_index_synced()
-        vectorstore = get_vectorstore()
-        vector_results = vectorstore.similarity_search(query, k=k * 3)
-    except Exception as exc:
-        logger.warning("Vector policy search unavailable: %s", exc)
+    # Chroma's bundled MiniLM is English-only: on the Vietnamese eval set (88 questions) it
+    # dragged the right document out of the top 4 (59/88 found vs 77/88 lexical alone).
+    if settings.EMBEDDING_PROVIDER != "local":
+        try:
+            ensure_policy_index_synced()
+            vectorstore = get_vectorstore()
+            vector_results = vectorstore.similarity_search(query, k=k * 3)
+        except Exception as exc:
+            logger.warning("Vector policy search unavailable: %s", exc)
 
     lexical_results = lexical_search_policies(query, k=k * 3)
 

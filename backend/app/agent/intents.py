@@ -57,9 +57,16 @@ EMPLOYEE_INFO_TOKENS = {
     "lich su check in", "lich su check out", "check in hom qua", "check out hom qua",
     "leave balance", "personal info", "my profile",
 }
+# Only asks for salary figures or payroll data; a bare "luong" also appears in policy
+# questions ("phụ cấp trả cùng kỳ lương", "xét tăng lương") that the docs answer.
 SALARY_INTENT_TOKENS = {
-    "luong", "muc luong", "bang luong", "luong cua toi",
-    "luong thang nay", "phieu luong", "tra luong", "salary", "payroll",
+    "muc luong", "bang luong", "phieu luong", "luong cua", "luong thang",
+    "luong hien", "du lieu luong", "salary", "payroll",
+}
+SALARY_AMOUNT_PATTERN = re.compile(r"(?<!\w)luong(?!\w).*(?<!\w)bao nhieu(?!\w)|(?<!\w)bao nhieu tien luong(?!\w)")
+EMPLOYEE_CODE_PATTERN = re.compile(r"(?<!\w)(?:admin|hr|nv)\d+(?!\w)")
+OTHER_PERSON_PHRASES = {
+    "cua nguoi khac", "cua nhan vien khac", "cua dong nghiep", "cua ban khac",
 }
 TICKET_CHART_PHRASES = {
     "bieu do ticket", "bieu do tron ticket", "chart ticket", "pie chart ticket",
@@ -165,7 +172,15 @@ def is_missing_checkin_intent(text: str) -> bool:
 def is_salary_intent(text: str) -> bool:
     """Detect questions that explicitly ask for salary details."""
     normalized = normalize_confirmation_text(text)
-    return contains_any_phrase(normalized, SALARY_INTENT_TOKENS)
+    return contains_any_phrase(normalized, SALARY_INTENT_TOKENS) or bool(SALARY_AMOUNT_PATTERN.search(normalized))
+
+
+def mentions_other_employee(text: str, own_code: str = "") -> bool:
+    """Detect a request about someone else: another employee code or "của người khác"."""
+    normalized = normalize_confirmation_text(text)
+    if contains_any_phrase(normalized, OTHER_PERSON_PHRASES):
+        return True
+    return any(code != own_code.lower() for code in EMPLOYEE_CODE_PATTERN.findall(normalized))
 
 
 def is_ticket_chart_intent(text: str) -> bool:

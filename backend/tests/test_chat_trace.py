@@ -47,6 +47,27 @@ async def test_trace_marks_rule_based_salary_refusal(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_self_info_rule_refuses_a_question_about_another_employee(monkeypatch):
+    class OneEmployeeDb:
+        async def get(self, model, employee_id):
+            return SimpleNamespace(employee_code="NV007")
+
+    monkeypatch.setattr(agent_module, "get_base_llm", lambda: object())
+    trace: dict = {}
+    result = await agent_module.process_chat(
+        message="Tôi muốn xem lịch sử chấm công của NV004.",
+        employee_id=9,
+        employee_name="Tester",
+        role="employee",
+        db=OneEmployeeDb(),
+        trace=trace,
+    )
+
+    assert trace["route"] == "rule:other_employee_denied"
+    assert result == agent_module.build_employee_lookup_denied_response()
+
+
+@pytest.mark.asyncio
 async def test_trace_marks_fallback_when_llm_unreachable(monkeypatch):
     async def unreachable(*args, **kwargs):
         return False
@@ -94,3 +115,16 @@ async def test_trace_keeps_policy_search_results(monkeypatch):
 
     assert trace["route"] == "fallback:offline_policy_search"
     assert trace["context"] == ["--- Tài liệu 1 (Nguồn: KB01) ---\nNhân viên được làm việc từ xa 2 ngày/tuần."]
+
+
+def test_policy_search_skips_the_english_only_local_embedding(monkeypatch):
+    chunk = Document(page_content="Phụ cấp internet 180.000 đồng/tháng.", metadata={"document_name": "KB01"})
+
+    def no_vector():
+        raise AssertionError("local MiniLM vectors must not be queried")
+
+    monkeypatch.setattr(rag_service.settings, "EMBEDDING_PROVIDER", "local")
+    monkeypatch.setattr(rag_service, "get_vectorstore", no_vector)
+    monkeypatch.setattr(rag_service, "lexical_search_policies", lambda query, k: [chunk])
+
+    assert "KB01" in rag_service.search_policies("phụ cấp internet")
