@@ -452,7 +452,11 @@ export default function AdminPage() {
                     />
                     <NavItem
                         active={false}
-                        onClick={() => { logout(); router.push("/"); }}
+                        onClick={() => {
+                            if (!window.confirm(t("Sign out of ChatHRMS?", "Bạn có chắc muốn đăng xuất?"))) return;
+                            logout();
+                            router.push("/");
+                        }}
                         icon={<LogOut size={18} />}
                         label={t("Sign Out", "Đăng xuất")}
                     />

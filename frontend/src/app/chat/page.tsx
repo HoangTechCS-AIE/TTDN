@@ -618,6 +618,7 @@ export default function ChatPage() {
                 <div className={`border-t border-outline/60 p-3 ${desktopSidebarOpen ? "" : "px-2"}`}>
                     <button
                         onClick={() => {
+                            if (!window.confirm(t("Sign out of ChatHRMS?", "Bạn có chắc muốn đăng xuất?"))) return;
                             logout();
                             router.push("/");
                         }}
