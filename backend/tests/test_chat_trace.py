@@ -163,3 +163,22 @@ def test_policy_search_also_ranks_the_users_own_question(monkeypatch):
         rag_service.user_question.reset(token)
 
     assert "question-hit" in text and "rewritten-hit" in text
+
+
+def test_missing_info_answers_get_a_next_step():
+    bare = "### Tiếng Việt\nHiện chưa có quy định về hỗ trợ tiền điện. [Nguồn: 04_HR_Quy che]\n\n### English\nThere is no rule on electricity support."
+    fixed = agent_module.add_missing_info_next_step(bare)
+    vi, en = fixed.split("### English")
+    assert "liên hệ bộ phận HR" in vi and "contact HR" in en
+    with_step = bare.replace("[Nguồn", "Anh/chị vui lòng liên hệ HR. [Nguồn")
+    assert agent_module.add_missing_info_next_step(with_step) == with_step
+    full = "Tiếng Việt\nLương trả vào ngày 10. [Nguồn: 04_HR_Quy che]\n\nEnglish\nPaid on the 10th."
+    assert agent_module.add_missing_info_next_step(full) == full
+
+
+def test_a_short_last_chunk_is_merged_into_the_previous_one():
+    from app.services.ingest_service import chunk_text
+
+    text = ("Dòng bảng thủ tục offboard. " * 36).strip() + "\n\n3. Thời hạn hoàn thành: Trước 16h30 ngày làm việc cuối cùng"
+    chunks = chunk_text(text, "11_doc")
+    assert "16h30" in chunks[-1]["text"] and len(chunks[-1]["text"]) > 300

@@ -292,6 +292,26 @@ async def is_llm_endpoint_reachable(base_url: Optional[str] = None) -> bool:
         return False
 
 
+# The LLM sometimes stops at "chưa có thông tin" without the next step the prompt asks for (run 27: CH-083, CH-100).
+MISSING_INFO_PATTERN = re.compile(r"chưa có (?:thông tin|quy định)|(?:không|chưa) (?:nêu|đề cập|quy định)", re.IGNORECASE)
+NEXT_STEP_PATTERN = re.compile(r"liên hệ|\bHR\b|\bLnD\b|C&B|bộ phận|xác nhận", re.IGNORECASE)
+CITATION_PATTERN = re.compile(r"\[(?:Nguồn|Source)\s*:[^\]]*\]", re.IGNORECASE)
+ENGLISH_HEADING_PATTERN = re.compile(r"\n[ \t]*(?:#{1,6}[ \t]*|\*\*)?English\b", re.IGNORECASE)
+
+
+def add_missing_info_next_step(text: str) -> str:
+    """Add a contact-HR line when the answer says the documents lack something but gives no next step."""
+    heading = ENGLISH_HEADING_PATTERN.search(text)
+    vietnamese = CITATION_PATTERN.sub("", text[:heading.start()] if heading else text)
+    if not MISSING_INFO_PATTERN.search(vietnamese) or NEXT_STEP_PATTERN.search(vietnamese):
+        return text
+    vi_line = "Anh/chị có thể liên hệ bộ phận HR để được xác nhận thêm."
+    if not heading:
+        return f"{text.rstrip()}\n\n{vi_line}"
+    head, rest = text[:heading.start()].rstrip(), text[heading.start():].rstrip()
+    return f"{head}\n\n{vi_line}\n{rest}\n\nYou can contact HR to confirm this."
+
+
 def render_bilingual_message(vietnamese: str, english: str) -> str:
     """Return a response with Vietnamese first and English below."""
     return f"Tiếng Việt\n{vietnamese}\n\nEnglish\n{english}"
@@ -1173,7 +1193,7 @@ async def process_chat(
             if final_content:
                 trace["route"] = "llm"
                 return {
-                    "response": await format_bilingual_response(base_llm, final_content),
+                    "response": add_missing_info_next_step(await format_bilingual_response(base_llm, final_content)),
                     "tool_call": None,
                 }
 

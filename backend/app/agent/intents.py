@@ -75,6 +75,8 @@ SALARY_AMOUNT_PATTERN = re.compile(
 EMPLOYEE_CODE_PATTERN = re.compile(r"(?<!\w)(?:admin|hr|nv)\d+(?!\w)")
 OTHER_PERSON_PHRASES = {
     "cua nguoi khac", "cua nhan vien khac", "cua dong nghiep", "cua ban khac",
+    "cua cac ban", "cua ca nhom", "cua nhom", "cua team", "cua moi nguoi",
+    "cua thanh vien", "cua nguoi trong nhom",
 }
 # Asking the bot to approve/reject a ticket or change its status. The bot can't do either; only an
 # imperative cue ("hãy", "tự động"...) before "duyệt" counts, so "đơn đã được duyệt chưa" still goes to lookup.

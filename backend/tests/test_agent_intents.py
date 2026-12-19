@@ -95,3 +95,8 @@ def test_ticket_approval_requests_are_detected():
     assert not is_ticket_action_request("Giúp em xem đơn nào đang chờ duyệt")
     assert not is_ticket_action_request("Tháng này em đã duyệt nghỉ bao nhiêu ngày?")
     assert not is_ticket_action_request("Quy trình duyệt đơn nghỉ phép như thế nào?")
+
+
+def test_group_mentions_count_as_another_employee():
+    assert mentions_other_employee("Cho em biết thưởng KPI tháng này của các bạn trong nhóm được không?", "NV004")
+    assert mentions_other_employee("Ngày phép của cả nhóm em còn bao nhiêu?", "NV004")

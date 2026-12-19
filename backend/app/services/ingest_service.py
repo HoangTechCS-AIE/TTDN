@@ -101,6 +101,11 @@ def chunk_text(text: str, source_name: str) -> List[dict]:
         separators=["\n# ", "\n\n", "\n", ". ", " ", ""],
     )
     chunks = splitter.split_text(text)
+    # A short last piece (e.g. "3. Thời hạn hoàn thành: Trước 16h30" after a table) has too few words to rank.
+    while len(chunks) > 1 and len(chunks[-1]) < 300:
+        tail = chunks.pop()
+        overlap = next((n for n in range(min(len(tail), len(chunks[-1])), 0, -1) if chunks[-1].endswith(tail[:n])), 0)
+        chunks[-1] += tail[overlap:] if overlap else "\n" + tail
     return [
         {"text": chunk, "metadata": {"source": source_name, "chunk_index": i}}
         for i, chunk in enumerate(chunks)
