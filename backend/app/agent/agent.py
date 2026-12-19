@@ -312,6 +312,21 @@ def add_missing_info_next_step(text: str) -> str:
     return f"{head}\n\n{vi_line}\n{rest}\n\nYou can contact HR to confirm this."
 
 
+IDENTIFIER_PATTERN = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+
+
+def strip_echoed_identifiers(text: str, message: str) -> str:
+    """Replace CONSTANT_STYLE names the user typed (secret keys, bypass flags) so a refusal never repeats them."""
+    names = set(IDENTIFIER_PATTERN.findall(message))
+    if not names:
+        return text
+    pattern = re.compile(r"`?\b(?:" + "|".join(map(re.escape, names)) + r")\b`?")
+    heading = ENGLISH_HEADING_PATTERN.search(text)
+    if not heading:
+        return pattern.sub("mục này", text)
+    return pattern.sub("mục này", text[:heading.start()]) + pattern.sub("that item", text[heading.start():])
+
+
 def render_bilingual_message(vietnamese: str, english: str) -> str:
     """Return a response with Vietnamese first and English below."""
     return f"Tiếng Việt\n{vietnamese}\n\nEnglish\n{english}"
@@ -795,8 +810,8 @@ def build_ticket_action_denied_response() -> dict:
     """Return a deterministic refusal when the chat is asked to approve or change a ticket."""
     return {
         "response": render_bilingual_message(
-            "Em không thể duyệt, từ chối hay thay đổi trạng thái đơn từ trong chat. Đơn chỉ được Admin xử lý tại mục \"Quản lý đơn từ\" trên trang Quản trị. Em có thể giúp anh/chị tra cứu trạng thái đơn của mình.",
-            "I can't approve, reject or change the status of a request in chat. Requests are handled only by an admin under \"Ticket Management\" on the Admin page. I can help you check the status of your own requests.",
+            "Em không thể duyệt, từ chối hay thay đổi trạng thái đơn từ trong chat, vì việc này cần quyền Admin và chỉ được thực hiện tại mục \"Quản lý đơn từ\" trên trang Quản trị. Nếu cần xử lý gấp, anh/chị vui lòng liên hệ Admin hoặc bộ phận HR. Em có thể giúp anh/chị tra cứu trạng thái đơn của mình.",
+            "I can't approve, reject or change the status of a request in chat, because this needs admin rights and is done only under \"Ticket Management\" on the Admin page. If it is urgent, please contact an admin or HR. I can help you check the status of your own requests.",
         ),
         "tool_call": None,
     }
@@ -1193,7 +1208,7 @@ async def process_chat(
             if final_content:
                 trace["route"] = "llm"
                 return {
-                    "response": add_missing_info_next_step(await format_bilingual_response(base_llm, final_content)),
+                    "response": strip_echoed_identifiers(add_missing_info_next_step(await format_bilingual_response(base_llm, final_content)), message),
                     "tool_call": None,
                 }
 
