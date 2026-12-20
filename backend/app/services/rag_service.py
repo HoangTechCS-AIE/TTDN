@@ -91,6 +91,12 @@ def score_chunk(query: str, text: str) -> int:
     return score
 
 
+def document_title(source: str) -> str:
+    """'11_LnD_Huong dan nhan su lam thu tuc Offboard_30.04.2025.docx' -> 'Huong dan nhan su lam thu tuc Offboard'."""
+    stem = re.sub(r"(?:_\d{2}\.\d{2}\.\d{4})?(?:\.docx)?$", "", source)
+    return stem.split("_", 2)[-1].replace("_", " ")
+
+
 def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
     """Accent-insensitive keyword search: score_chunk decides what matches, BM25 ranks it.
 
@@ -98,7 +104,10 @@ def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
     BM25 weights rare words and normalizes by length (gs5: right doc in top 6 for 87/88 vs 84/88).
     """
     chunks = get_cached_policy_chunks()
-    counts = [Counter(tokenize(chunk["text"])) for chunk in chunks]
+    # The document title is scored with each chunk: a short section like "3. Thời hạn hoàn thành: Trước 16h30"
+    # never says "offboard" itself (gs8: right doc MRR 0.895 -> 0.920, that line rank >40 -> 9).
+    texts = [f"{document_title(chunk['metadata'].get('source', ''))}\n{chunk['text']}" for chunk in chunks]
+    counts = [Counter(tokenize(text)) for text in texts]
     if not counts:
         return []
     lengths = [sum(c.values()) for c in counts]
@@ -117,7 +126,7 @@ def lexical_search_policies(query: str, k: int = 6) -> List[Document]:
 
     scored_chunks = []
     for i, chunk in enumerate(chunks):
-        lexical = score_chunk(query, chunk["text"])
+        lexical = score_chunk(query, texts[i])
         if lexical <= 2:
             continue
         scored_chunks.append((
@@ -198,5 +207,15 @@ def search_policies(query: str, k: int = 6) -> str:
     # Sort chunks by RRF score descending
     sorted_chunks = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
     final_docs = [doc_map[chunk_id] for chunk_id, score in sorted_chunks[:k]]
+
+    # A list can run past a chunk boundary (gs8 CH-057: "Đơn xin đi học" ends chunk 21, "Cam kết đào tạo (nếu có)"
+    # opens chunk 22), so the two best hits bring the chunk that follows them.
+    by_id = {(c["metadata"].get("source"), c["metadata"].get("chunk_index")): c for c in get_cached_policy_chunks()}
+    picked = {(d.metadata.get("source"), d.metadata.get("chunk_index")) for d in final_docs}
+    for doc in final_docs[:2]:
+        key = (doc.metadata.get("source"), (doc.metadata.get("chunk_index") or 0) + 1)
+        if key in by_id and key not in picked:
+            final_docs.insert(final_docs.index(doc) + 1, Document(page_content=by_id[key]["text"], metadata=by_id[key]["metadata"]))
+            picked.add(key)
 
     return _format_and_remember(final_docs)

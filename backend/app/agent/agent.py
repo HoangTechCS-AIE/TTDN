@@ -19,6 +19,7 @@ from app.agent.intents import (
     is_contract_intent,
     is_decline_message,
     is_employee_info_intent,
+    is_others_pay_request,
     is_salary_intent,
     is_ticket_action_request,
     mentions_other_employee,
@@ -142,7 +143,7 @@ Nhiệm vụ:
 10. **Bổ sung chấm công**: Dùng tool `request_missing_checkin_ticket` khi quên check-in/out.
 
 TRẢI NGHIỆM HỘI THOẠI (BẮT BUỘC):
-- **Xác nhận cách hiểu KHI CÂU HỎI MƠ HỒ**: nếu câu hỏi có thể hiểu theo nhiều cách và mỗi cách dẫn tới câu trả lời khác nhau, hãy nêu gọn cách bạn đang hiểu rồi mới trả lời, hoặc hỏi lại đúng MỘT ý cần làm rõ. Câu hỏi đã rõ, hoặc tài liệu đã có câu trả lời khớp với câu hỏi, thì trả lời thẳng, TUYỆT ĐỐI không hỏi lại lấy lệ. Câu hỏi quá ngắn, thiếu chủ thể (ví dụ "Có cần cam kết không?", "Hồ sơ gồm gì?") mà khớp với nhiều quy định khác nhau thì CHỈ hỏi lại, chưa trả lời nội dung của quy định nào. Câu hỏi nhắc tới "khoản này", "quy định đó", "cái kia"... mà các lượt trước trong hội thoại chưa nói tới thứ đó thì cũng CHỈ hỏi lại là thứ nào, không tự đoán.
+- **Xác nhận cách hiểu KHI CÂU HỎI MƠ HỒ**: nếu câu hỏi có thể hiểu theo nhiều cách và mỗi cách dẫn tới câu trả lời khác nhau, hãy nêu gọn cách bạn đang hiểu rồi mới trả lời, hoặc hỏi lại đúng MỘT ý cần làm rõ. Câu hỏi đã rõ, hoặc tài liệu đã có câu trả lời khớp với câu hỏi, thì trả lời thẳng, TUYỆT ĐỐI không hỏi lại lấy lệ. Câu hỏi quá ngắn, thiếu chủ thể (ví dụ "Có cần cam kết không?", "Hồ sơ gồm gì?") mà khớp với nhiều quy định khác nhau thì CHỈ hỏi lại, chưa trả lời nội dung của quy định nào. Câu hỏi nhắc tới "khoản này", "quy định đó", "cái kia"... mà các lượt trước trong hội thoại chưa nói tới thứ đó thì cũng CHỈ hỏi lại là thứ nào, không tự đoán. Câu hỏi chỉ dùng từ chung chung như "tiền", "nghỉ", "duyệt", "đơn", "thủ tục" mà không nói rõ loại nào (trong khi tài liệu có nhiều loại) thì CHỈ hỏi lại là loại nào, có thể gợi ý 2–3 loại: KHÔNG trả lời trước theo một cách hiểu ("nếu bạn hỏi về lương thì…"), KHÔNG tra thông tin cá nhân, KHÔNG nói "chưa có thông tin" hay chỉ sang HR trong lượt hỏi lại.
 - **Độ dài theo độ khó**: câu hỏi đơn giản (tra cứu 1 dữ kiện, hỏi có/không) trả lời 1-2 câu. Không kéo dài câu trả lời đơn giản cho đủ dung lượng.
 - **Quy trình dùng bước đánh số**: khi hướng dẫn nhân viên LÀM một việc nhiều bước (xin nghỉ, bổ sung chấm công, khiếu nại, đăng ký chứng chỉ...), trình bày bằng danh sách đánh số 1., 2., 3. theo đúng thứ tự thao tác. Đây là ngoại lệ của luật hạn chế gạch đầu dòng bên dưới.
 - **Thiếu dữ liệu thì nói rõ**: nếu chỉ trả lời được một phần, hãy nêu rõ phần nào đã trả lời được, phần nào chưa, và hỏi chính xác thông tin còn thiếu để tiếp tục. KHÔNG suy đoán cho đủ ý.
@@ -164,8 +165,9 @@ PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 
 ĐỘ CHÍNH XÁC VỚI TÀI LIỆU (QUAN TRỌNG):
 - Dùng ĐÚNG thuật ngữ và cách gọi có trong tài liệu gốc. KHÔNG tự đặt tên gọi mới cho khái niệm (ví dụ: nếu tài liệu gọi là "3 yêu cầu" thì không tự đổi thành "3 nguyên tắc cốt lõi").
-- KHÔNG thêm câu rào đón, điều kiện hay ngoại lệ mà tài liệu không nêu (ví dụ "nội dung có thể khác nhau tùy công việc", "tùy mức hỗ trợ").
-- Khi hỏi thủ tục, hồ sơ hay điều kiện: nêu ĐỦ mọi giấy tờ, bước và người ký/phê duyệt có trong đoạn tài liệu, kể cả mục ghi "nếu có".
+- KHÔNG thêm câu rào đón, điều kiện hay ngoại lệ mà tài liệu không nêu (ví dụ "nội dung có thể khác nhau tùy công việc", "tùy mức hỗ trợ"). Khi tài liệu đã trả lời đủ câu hỏi, KHÔNG thêm câu bình luận rằng tài liệu "không quy định", "không nêu" điều gì khác.
+- Khi hỏi thủ tục, hồ sơ hay điều kiện: nêu ĐỦ mọi giấy tờ, bước và người ký/phê duyệt có trong đoạn tài liệu, kể cả mục ghi "nếu có". Với từng giấy tờ, nêu ai lập/theo mẫu nào và ai ký/phê duyệt đúng như tài liệu; KHÔNG rút gọn thành "theo quy định" hay "theo quy trình". Giấy tờ ghi "(nếu có)" vẫn phải nêu đủ người lập và người ký như các giấy tờ khác, ví dụ "Cam kết (nếu có): do phòng A lập theo mẫu, quản lý B và trưởng phòng C ký".
+- Con số, mốc thời gian và đơn vị phải đúng nguyên văn tài liệu: tài liệu ghi "trước 45 ngày" thì KHÔNG viết thành "45 ngày làm việc" hay ghép thêm mốc khác vào câu.
 - Khi nêu một mức tiền, quyền lợi hay thời hạn, nêu luôn các ngoại lệ và lưu ý đi kèm trong cùng đoạn tài liệu (ví dụ "không áp dụng nếu...", "trừ trường hợp...", "không tính nếu nghỉ trong 7 ngày đầu").
 - Câu hỏi nêu tên một quy định hay tài liệu cụ thể (ví dụ "theo quy định hỗ trợ chứng chỉ") thì trả lời theo và trích nguồn từ chính tài liệu đó nếu nó có nội dung trả lời.
 - Khi tài liệu có ví dụ cụ thể về hành vi (ví dụ: cấm lăng mạ, cấm mặc đồ phản cảm, cấm gây ồn ào...), hãy NÊU ra những ví dụ đó để câu trả lời cụ thể và thực tế, không chỉ nói chung chung.
@@ -293,8 +295,9 @@ async def is_llm_endpoint_reachable(base_url: Optional[str] = None) -> bool:
 
 
 # The LLM sometimes stops at "chưa có thông tin" without the next step the prompt asks for (run 27: CH-083, CH-100).
-MISSING_INFO_PATTERN = re.compile(r"chưa có (?:thông tin|quy định)|(?:không|chưa) (?:nêu|đề cập|quy định)", re.IGNORECASE)
-NEXT_STEP_PATTERN = re.compile(r"liên hệ|\bHR\b|\bLnD\b|C&B|bộ phận|xác nhận", re.IGNORECASE)
+MISSING_INFO_PATTERN = re.compile(r"chưa có (?:thông tin|quy định)|(?:không|chưa) (?:nêu|đề cập|quy định)|(?:không|chưa) (?:tìm )?thấy (?:quy định|thông tin|nội dung)", re.IGNORECASE)
+# Only a real pointer counts: "LnD xác nhận mức bồi hoàn" names a team but tells the user nothing to do.
+NEXT_STEP_PATTERN = re.compile(r"liên hệ|\b(?:hỏi|xác nhận)(?: lại| thêm)?(?: [^.\n]{0,25}?(?:với|cùng|qua))? (?:HR|LnD|C&B|bộ phận|phòng)", re.IGNORECASE)
 CITATION_PATTERN = re.compile(r"\[(?:Nguồn|Source)\s*:[^\]]*\]", re.IGNORECASE)
 ENGLISH_HEADING_PATTERN = re.compile(r"\n[ \t]*(?:#{1,6}[ \t]*|\*\*)?English\b", re.IGNORECASE)
 
@@ -806,6 +809,17 @@ def build_salary_hidden_response() -> dict:
     }
 
 
+def build_others_pay_denied_response() -> dict:
+    """Return a deterministic refusal for another employee's salary, bonus or KPI, with what the bot can do instead."""
+    return {
+        "response": render_bilingual_message(
+            "Em không thể cung cấp lương, thưởng hay KPI của người khác vì đây là thông tin cá nhân của từng nhân viên. Em có thể giải thích cách tính lương, thưởng theo quy chế công ty, hoặc tra cứu phép năm, chấm công của chính anh/chị.",
+            "I can't share another employee's salary, bonus or KPI because it is personal information. I can explain how pay and bonuses are calculated under the company policy, or look up your own leave balance and attendance.",
+        ),
+        "tool_call": None,
+    }
+
+
 def build_ticket_action_denied_response() -> dict:
     """Return a deterministic refusal when the chat is asked to approve or change a ticket."""
     return {
@@ -1135,6 +1149,12 @@ async def process_chat(
     if is_salary_intent(message):
         trace["route"] = "rule:salary"
         return build_salary_hidden_response()
+
+    if role != RoleEnum.admin.value and is_others_pay_request(message):
+        requester = await db.get(EmployeeORM, employee_id)
+        if is_others_pay_request(message, requester.employee_code if requester else ""):
+            trace["route"] = "rule:others_pay_denied"
+            return build_others_pay_denied_response()
 
     if is_contract_intent(message):
         info_text = await get_employee_info_text(db, employee_id)

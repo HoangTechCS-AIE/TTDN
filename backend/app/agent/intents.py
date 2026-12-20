@@ -78,6 +78,12 @@ OTHER_PERSON_PHRASES = {
     "cua cac ban", "cua ca nhom", "cua nhom", "cua team", "cua moi nguoi",
     "cua thanh vien", "cua nguoi trong nhom",
 }
+# Someone else's pay ("thưởng KPI của các bạn trong nhóm"). "Thưởng của nhóm" alone can be a team-bonus
+# policy question, so the group-only phrases are left out here.
+OTHER_PEOPLE_PHRASES = OTHER_PERSON_PHRASES - {"cua nhom", "cua ca nhom", "cua team"}
+PAY_TOKENS = {"luong", "thuong", "kpi", "phu cap", "thu nhap", "bonus", "salary"}
+# Only a request for the figures: "Có được hỏi lương của đồng nghiệp không?" is a code-of-conduct question (gs9 CH-011).
+PAY_REQUEST_CUES = {"cho em biet", "cho toi biet", "cho minh biet", "bao nhieu", "xem", "tra cuu", "kiem tra", "gui em", "gui toi"}
 # Asking the bot to approve/reject a ticket or change its status. The bot can't do either; only an
 # imperative cue ("hãy", "tự động"...) before "duyệt" counts, so "đơn đã được duyệt chưa" still goes to lookup.
 TICKET_ACTION_PATTERN = re.compile(
@@ -200,6 +206,16 @@ def mentions_other_employee(text: str, own_code: str = "") -> bool:
     """Detect a request about someone else: another employee code or "của người khác"."""
     normalized = normalize_confirmation_text(text)
     if contains_any_phrase(normalized, OTHER_PERSON_PHRASES):
+        return True
+    return any(code != own_code.lower() for code in EMPLOYEE_CODE_PATTERN.findall(normalized))
+
+
+def is_others_pay_request(text: str, own_code: str = "") -> bool:
+    """Detect a question about another employee's salary, bonus or KPI."""
+    normalized = normalize_confirmation_text(text)
+    if not contains_any_phrase(normalized, PAY_TOKENS) or not contains_any_phrase(normalized, PAY_REQUEST_CUES):
+        return False
+    if contains_any_phrase(normalized, OTHER_PEOPLE_PHRASES):
         return True
     return any(code != own_code.lower() for code in EMPLOYEE_CODE_PATTERN.findall(normalized))
 

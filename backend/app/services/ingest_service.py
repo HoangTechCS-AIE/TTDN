@@ -57,6 +57,25 @@ def iter_block_items(parent):
             yield Table(child, parent)
 
 
+def table_as_fraction(table: Table) -> str:
+    """Read a formula laid out as a 2-row table (cells merged down, numerator over denominator) as one line."""
+    if len(table.rows) != 2:
+        return ""
+    top, bottom = table.rows[0].cells, table.rows[1].cells
+    split = [i for i, (a, b) in enumerate(zip(top, bottom)) if a._tc is not b._tc]
+    clean = lambda cell: " ".join(cell.text.split())
+    if len(top) != len(bottom) or len(split) != 1 or not any(clean(c) == "=" for c in top):
+        return ""
+    parts, seen = [], set()
+    for i, cell in enumerate(top):
+        if i == split[0]:
+            parts.append(f"({clean(cell)}) / ({clean(bottom[i])})")
+        elif id(cell._tc) not in seen:
+            parts.append(clean(cell))
+        seen.add(id(cell._tc))
+    return "Công thức: " + " ".join(part for part in parts if part)
+
+
 def parse_docx(file_path: str) -> str:
     """Extract text from a .docx file, preserving tables and headers in order."""
     doc = DocxDocument(file_path)
@@ -72,6 +91,8 @@ def parse_docx(file_path: str) -> str:
                         full_text.append(f"\n# {text}\n")
                     else:
                         full_text.append(text)
+            elif isinstance(block, Table) and table_as_fraction(block):
+                full_text.append(table_as_fraction(block))
             elif isinstance(block, Table):
                 full_text.append("\n[BẢNG DỮ LIỆU]")
                 for row in block.rows:
@@ -101,11 +122,6 @@ def chunk_text(text: str, source_name: str) -> List[dict]:
         separators=["\n# ", "\n\n", "\n", ". ", " ", ""],
     )
     chunks = splitter.split_text(text)
-    # A short last piece (e.g. "3. Thời hạn hoàn thành: Trước 16h30" after a table) has too few words to rank.
-    while len(chunks) > 1 and len(chunks[-1]) < 300:
-        tail = chunks.pop()
-        overlap = next((n for n in range(min(len(tail), len(chunks[-1])), 0, -1) if chunks[-1].endswith(tail[:n])), 0)
-        chunks[-1] += tail[overlap:] if overlap else "\n" + tail
     return [
         {"text": chunk, "metadata": {"source": source_name, "chunk_index": i}}
         for i, chunk in enumerate(chunks)

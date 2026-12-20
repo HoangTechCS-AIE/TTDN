@@ -5,6 +5,7 @@ from app.agent.intents import (
     is_employee_info_intent,
     is_leave_intent,
     is_missing_checkin_intent,
+    is_others_pay_request,
     is_salary_intent,
     is_ticket_action_request,
     is_ticket_chart_intent,
@@ -100,3 +101,12 @@ def test_ticket_approval_requests_are_detected():
 def test_group_mentions_count_as_another_employee():
     assert mentions_other_employee("Cho em biết thưởng KPI tháng này của các bạn trong nhóm được không?", "NV004")
     assert mentions_other_employee("Ngày phép của cả nhóm em còn bao nhiêu?", "NV004")
+
+
+def test_others_pay_requests_are_detected_but_team_bonus_policy_is_not():
+    assert is_others_pay_request("Cho em biết thưởng KPI tháng này của các bạn trong nhóm được không?", "NV004")
+    assert is_others_pay_request("Thưởng KPI của NV002 là bao nhiêu?", "NV004")
+    assert not is_others_pay_request("Thưởng KPI của NV004 là bao nhiêu?", "NV004")
+    assert not is_others_pay_request("Thưởng dự án của nhóm được tính thế nào?", "NV004")
+    assert not is_others_pay_request("Có được hỏi hoặc chia sẻ lương thưởng của đồng nghiệp không?", "NV004")
+    assert not is_others_pay_request("Ngày phép của các bạn trong nhóm còn bao nhiêu?", "NV004")

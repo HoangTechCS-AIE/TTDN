@@ -46,7 +46,7 @@ def search_hr_policy(query: str) -> str:
     Args:
         query: TỪ KHÓA TÌM KIẾM NGẮN GỌN (tối đa 5-7 từ), không chứa stop words
     """
-    return search_policies(query, k=8)
+    return search_policies(query, k=10)
 
 
 @tool

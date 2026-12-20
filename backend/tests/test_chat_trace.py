@@ -171,6 +171,14 @@ def test_missing_info_answers_get_a_next_step():
     vi, en = fixed.split("### English")
     assert "liên hệ bộ phận HR" in vi and "contact HR" in en
     with_step = bare.replace("[Nguồn", "Anh/chị vui lòng liên hệ HR. [Nguồn")
+    named_only = bare.replace("[Nguồn", "LnD xác nhận mức bồi hoàn. [Nguồn")
+    assert "liên hệ bộ phận HR" in agent_module.add_missing_info_next_step(named_only)
+    confirm_with = bare.replace("[Nguồn", "Bạn vui lòng xác nhận với HR. [Nguồn")
+    assert agent_module.add_missing_info_next_step(confirm_with) == confirm_with
+    not_seen = "Tiếng Việt\nTối đa 2 ngày mỗi tuần; không thấy quy định hỗ trợ riêng tiền điện.\n\nEnglish\nUp to 2 days a week."
+    assert "liên hệ bộ phận HR" in agent_module.add_missing_info_next_step(not_seen)
+    confirm_item = bare.replace("[Nguồn", "Bạn có thể xác nhận khoản này với HR. [Nguồn")
+    assert agent_module.add_missing_info_next_step(confirm_item) == confirm_item
     assert agent_module.add_missing_info_next_step(with_step) == with_step
     full = "Tiếng Việt\nLương trả vào ngày 10. [Nguồn: 04_HR_Quy che]\n\nEnglish\nPaid on the 10th."
     assert agent_module.add_missing_info_next_step(full) == full
@@ -185,9 +193,48 @@ def test_refusals_do_not_repeat_secret_names_from_the_question():
     assert agent_module.strip_echoed_identifiers(answer, "Lương trả ngày nào?") == answer
 
 
-def test_a_short_last_chunk_is_merged_into_the_previous_one():
-    from app.services.ingest_service import chunk_text
+def test_the_document_title_counts_when_ranking_a_short_section(monkeypatch):
+    deadline = {"text": "3. Thời hạn hoàn thành: Trước 16h30 ngày làm việc cuối cùng",
+                "metadata": {"source": "11_LnD_Huong dan nhan su lam thu tuc Offboard_30.04.2025.docx", "chunk_index": 3}}
+    other = {"text": "Nhân viên gửi trả thiết bị cho IT trước khi nghỉ việc.",
+             "metadata": {"source": "04_HR_Quy che luong thuong_20.04.2025.docx", "chunk_index": 0}}
+    monkeypatch.setattr(rag_service, "get_cached_policy_chunks", lambda: [other, deadline])
 
-    text = ("Dòng bảng thủ tục offboard. " * 36).strip() + "\n\n3. Thời hạn hoàn thành: Trước 16h30 ngày làm việc cuối cùng"
-    chunks = chunk_text(text, "11_doc")
-    assert "16h30" in chunks[-1]["text"] and len(chunks[-1]["text"]) > 300
+    assert rag_service.document_title(deadline["metadata"]["source"]) == "Huong dan nhan su lam thu tuc Offboard"
+    results = rag_service.lexical_search_policies("Cần hoàn tất thủ tục offboard trước mấy giờ?", k=2)
+    assert results and "16h30" in results[0].page_content
+
+
+def test_a_stacked_fraction_table_is_read_as_one_formula(tmp_path):
+    from docx import Document
+    from app.services.ingest_service import parse_docx
+
+    doc = Document()
+    formula = doc.add_table(rows=2, cols=5)
+    for col, text in ((0, "Số tiền bồi hoàn"), (1, "="), (3, "x"), (4, "Chi phí\nđào tạo đã nhận")):
+        merged = formula.cell(0, col).merge(formula.cell(1, col))
+        merged.text = text
+    formula.cell(0, 2).text = "Số tháng cam kết – Số tháng đã làm"
+    formula.cell(1, 2).text = "Số tháng cam kết"
+    plain = doc.add_table(rows=2, cols=2)
+    plain.cell(0, 0).text, plain.cell(1, 0).text = "Đơn xin thôi việc", "Biên bản bàn giao"
+    plain.cell(0, 1).merge(plain.cell(1, 1)).text = "Nộp cho Bộ phận Nhân sự"
+    path = tmp_path / "f.docx"
+    doc.save(path)
+
+    text = parse_docx(str(path))
+    assert "Công thức: Số tiền bồi hoàn = (Số tháng cam kết – Số tháng đã làm) / (Số tháng cam kết) x Chi phí đào tạo đã nhận" in text
+    assert "- Đơn xin thôi việc | Nộp cho Bộ phận Nhân sự" in text
+
+
+def test_the_best_hits_bring_the_chunk_that_follows(monkeypatch):
+    def chunk(i, text):
+        return {"text": text, "metadata": {"source": "05_LnD_Quy che dao tao_21.03.2025.docx", "chunk_index": i}}
+    chunks = [chunk(21, "Thủ tục: Đơn xin đi học có QLTT và CTO phê duyệt."), chunk(22, "Cam kết đào tạo (nếu có): LnD lập."), chunk(40, "Khác.")]
+    monkeypatch.setattr(rag_service, "get_cached_policy_chunks", lambda: chunks)
+    monkeypatch.setattr(rag_service, "lexical_search_policies", lambda query, k: [
+        Document(page_content=chunks[0]["text"], metadata=chunks[0]["metadata"]),
+        Document(page_content=chunks[2]["text"], metadata=chunks[2]["metadata"])])
+
+    text = rag_service.search_policies("thủ tục đi học", k=2)
+    assert text.index("Đơn xin đi học") < text.index("Cam kết đào tạo") < text.index("Khác.")
