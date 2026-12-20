@@ -175,6 +175,8 @@ def test_missing_info_answers_get_a_next_step():
     assert "liên hệ bộ phận HR" in agent_module.add_missing_info_next_step(named_only)
     confirm_with = bare.replace("[Nguồn", "Bạn vui lòng xác nhận với HR. [Nguồn")
     assert agent_module.add_missing_info_next_step(confirm_with) == confirm_with
+    elsewhere = "Tiếng Việt\nQuy chế không nêu khoản tiền phạt bổ sung. Mức bồi hoàn tính theo công thức. Bạn có thể liên hệ LnD để xác nhận số tiền.\n\nEnglish\nNo extra penalty."
+    assert "liên hệ bộ phận HR" in agent_module.add_missing_info_next_step(elsewhere)
     not_seen = "Tiếng Việt\nTối đa 2 ngày mỗi tuần; không thấy quy định hỗ trợ riêng tiền điện.\n\nEnglish\nUp to 2 days a week."
     assert "liên hệ bộ phận HR" in agent_module.add_missing_info_next_step(not_seen)
     confirm_item = bare.replace("[Nguồn", "Bạn có thể xác nhận khoản này với HR. [Nguồn")

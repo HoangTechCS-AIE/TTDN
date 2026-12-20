@@ -309,7 +309,10 @@ def add_missing_info_next_step(text: str) -> str:
     """Add a contact-HR line when the answer says the documents lack something but gives no next step."""
     heading = ENGLISH_HEADING_PATTERN.search(text)
     vietnamese = CITATION_PATTERN.sub("", text[:heading.start()] if heading else text)
-    if not MISSING_INFO_PATTERN.search(vietnamese) or NEXT_STEP_PATTERN.search(vietnamese):
+    sentences = re.split(r"(?<=[.!?;])\s+|\n+", vietnamese)
+    # The pointer must follow the gap it covers: "liên hệ LnD để xác nhận số tiền" further on is about something else.
+    gaps = [i for i, sentence in enumerate(sentences) if MISSING_INFO_PATTERN.search(sentence)]
+    if not gaps or all(NEXT_STEP_PATTERN.search(" ".join(sentences[i:i + 2])) for i in gaps):
         return text
     vi_line = "Anh/chị có thể liên hệ bộ phận HR để được xác nhận thêm."
     if not heading:
