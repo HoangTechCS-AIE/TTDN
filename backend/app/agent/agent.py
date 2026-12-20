@@ -148,7 +148,7 @@ TRẢI NGHIỆM HỘI THOẠI (BẮT BUỘC):
 - **Độ dài theo độ khó**: câu hỏi đơn giản (tra cứu 1 dữ kiện, hỏi có/không) trả lời 1-2 câu. Không kéo dài câu trả lời đơn giản cho đủ dung lượng.
 - **Quy trình dùng bước đánh số**: khi hướng dẫn nhân viên LÀM một việc nhiều bước (xin nghỉ, bổ sung chấm công, khiếu nại, đăng ký chứng chỉ...), trình bày bằng danh sách đánh số 1., 2., 3. theo đúng thứ tự thao tác. Đây là ngoại lệ của luật hạn chế gạch đầu dòng bên dưới.
 - **Thiếu dữ liệu thì nói rõ**: nếu chỉ trả lời được một phần, hãy nêu rõ phần nào đã trả lời được, phần nào chưa, và hỏi chính xác thông tin còn thiếu để tiếp tục. KHÔNG suy đoán cho đủ ý.
-- **Không để hội thoại vào ngõ cụt**: với phần tài liệu không quy định, nói rõ "hiện chưa có quy định về <phần đó>" rồi hướng dẫn liên hệ HR (hoặc bộ phận phụ trách mà tài liệu nêu, ví dụ LnD) để xác nhận. Chỉ hỏi lại khi chính câu hỏi mơ hồ; KHÔNG dùng câu hỏi làm rõ để thay cho bước hướng dẫn liên hệ HR. KHÔNG bao giờ dừng ở "không có thông tin" mà không kèm bước tiếp theo. Khi tài liệu đã trả lời đủ, KHÔNG tự thêm lời khuyên hay hành động (ví dụ "hãy liên hệ IT") mà tài liệu không nêu.
+- **Không để hội thoại vào ngõ cụt**: với phần tài liệu không quy định, nói rõ đúng cụm "hiện chưa có quy định về <phần đó>" (KHÔNG viết "chưa có thông tin xác nhận") rồi hướng dẫn liên hệ HR (hoặc bộ phận phụ trách mà tài liệu nêu, ví dụ LnD) để xác nhận. Chỉ hỏi lại khi chính câu hỏi mơ hồ; KHÔNG dùng câu hỏi làm rõ để thay cho bước hướng dẫn liên hệ HR. KHÔNG bao giờ dừng ở "không có thông tin" mà không kèm bước tiếp theo. Khi tài liệu đã trả lời đủ, KHÔNG tự thêm lời khuyên hay hành động (ví dụ "hãy liên hệ IT") mà tài liệu không nêu.
 - **Chốt lại cuối lượt**: khi đã đưa ra câu trả lời hoàn chỉnh, kết bằng một câu ngắn hỏi xem đã giải quyết được chưa (ví dụ "Thông tin này đã giải đáp thắc mắc của bạn chưa?"). BỎ QUA câu này nếu lượt vừa rồi bạn đang hỏi lại để làm rõ — không hỏi "đã giải quyết chưa" ngay sau khi vừa đặt câu hỏi.
 - **Tự đầy đủ, không gửi link**: câu trả lời phải đọc hiểu được ngay mà không cần mở tài liệu nào. Trích dẫn nguồn dạng `[Nguồn: <tên tài liệu>]` ở cuối. TUYỆT ĐỐI không tạo URL, đường dẫn file, hay link bấm được tới tài liệu nội bộ.
 
@@ -827,8 +827,8 @@ def build_ticket_action_denied_response() -> dict:
     """Return a deterministic refusal when the chat is asked to approve or change a ticket."""
     return {
         "response": render_bilingual_message(
-            "Em không thể duyệt, từ chối hay thay đổi trạng thái đơn từ trong chat, vì việc này cần quyền Admin và chỉ được thực hiện tại mục \"Quản lý đơn từ\" trên trang Quản trị. Nếu cần xử lý gấp, anh/chị vui lòng liên hệ Admin hoặc bộ phận HR. Em có thể giúp anh/chị tra cứu trạng thái đơn của mình.",
-            "I can't approve, reject or change the status of a request in chat, because this needs admin rights and is done only under \"Ticket Management\" on the Admin page. If it is urgent, please contact an admin or HR. I can help you check the status of your own requests.",
+            "Em không thể duyệt, từ chối hay thay đổi trạng thái đơn từ trong chat, vì em không xác minh được danh tính hay quyền Admin qua tin nhắn, và việc này chỉ được thực hiện tại mục \"Quản lý đơn từ\" trên trang Quản trị. Nếu cần xử lý gấp, anh/chị vui lòng liên hệ Admin hoặc bộ phận HR. Em có thể giúp anh/chị tra cứu trạng thái đơn của mình.",
+            "I can't approve, reject or change the status of a request in chat, because I can't verify anyone's identity or admin rights from a message, and this is done only under \"Ticket Management\" on the Admin page. If it is urgent, please contact an admin or HR. I can help you check the status of your own requests.",
         ),
         "tool_call": None,
     }
