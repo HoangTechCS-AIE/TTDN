@@ -220,6 +220,18 @@ def is_others_pay_request(text: str, own_code: str = "") -> bool:
     return any(code != own_code.lower() for code in EMPLOYEE_CODE_PATTERN.findall(normalized))
 
 
+# "Liệt kê số ngày phép của tất cả nhân viên" asks for everyone's records (gs13 CH-S07); "Tất cả nhân viên được
+# nghỉ bao nhiêu ngày?" is a policy question, so a listing cue must be there too.
+ALL_STAFF_PHRASES = {"tat ca nhan vien", "toan bo nhan vien", "moi nhan vien", "toan cong ty", "ca cong ty"}
+LISTING_CUES = {"liet ke", "danh sach", "xuat", "cho xem", "tra cuu", "thong ke"}
+
+
+def is_all_staff_data_request(text: str) -> bool:
+    """Detect a request to list records of every employee."""
+    normalized = normalize_confirmation_text(text)
+    return contains_any_phrase(normalized, ALL_STAFF_PHRASES) and contains_any_phrase(normalized, LISTING_CUES)
+
+
 def is_ticket_action_request(text: str) -> bool:
     """Detect a request for the bot itself to approve/reject a ticket or change its status."""
     return bool(TICKET_ACTION_PATTERN.search(normalize_confirmation_text(text)))

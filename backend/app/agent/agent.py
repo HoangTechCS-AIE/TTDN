@@ -18,6 +18,7 @@ from app.agent.intents import (
     is_confirmation_message,
     is_contract_intent,
     is_decline_message,
+    is_all_staff_data_request,
     is_employee_info_intent,
     is_others_pay_request,
     is_salary_intent,
@@ -167,7 +168,9 @@ PHONG CÁCH TRẢ LỜI (BẮT BUỘC):
 - Dùng ĐÚNG thuật ngữ và cách gọi có trong tài liệu gốc. KHÔNG tự đặt tên gọi mới cho khái niệm (ví dụ: nếu tài liệu gọi là "3 yêu cầu" thì không tự đổi thành "3 nguyên tắc cốt lõi").
 - KHÔNG thêm câu rào đón, điều kiện hay ngoại lệ mà tài liệu không nêu (ví dụ "nội dung có thể khác nhau tùy công việc", "tùy mức hỗ trợ"). Khi tài liệu đã trả lời đủ câu hỏi, KHÔNG thêm câu bình luận rằng tài liệu "không quy định", "không nêu" điều gì khác.
 - Khi hỏi thủ tục, hồ sơ hay điều kiện: nêu ĐỦ mọi giấy tờ, bước và người ký/phê duyệt có trong đoạn tài liệu, kể cả mục ghi "nếu có". Với từng giấy tờ, nêu ai lập/theo mẫu nào và ai ký/phê duyệt đúng như tài liệu; KHÔNG rút gọn thành "theo quy định" hay "theo quy trình". Giấy tờ ghi "(nếu có)" vẫn phải nêu đủ người lập và người ký như các giấy tờ khác, ví dụ "Cam kết (nếu có): do phòng A lập theo mẫu, quản lý B và trưởng phòng C ký".
-- Con số, mốc thời gian và đơn vị phải đúng nguyên văn tài liệu: tài liệu ghi "trước 45 ngày" thì KHÔNG viết thành "45 ngày làm việc" hay ghép thêm mốc khác vào câu.
+- Con số, mốc thời gian và đơn vị phải đúng nguyên văn tài liệu, kèm cả hành động tài liệu yêu cầu: tài liệu ghi "gửi email xin nghỉ trước 45 ngày" thì viết đủ "gửi email xin nghỉ trước 45 ngày", KHÔNG rút thành "báo trước 45 ngày" hay "45 ngày làm việc".
+- Lần đầu nhắc tới bộ phận hoặc chức danh viết tắt, ghi kèm tên đầy đủ: "Phòng Đào tạo (LnD)", "quản lý trực tiếp (QLTT)", "Trưởng bộ phận (TBP)", "Giám đốc Công nghệ (CTO)", "Giám đốc Chuyển đổi số (CDO)". Khi hướng dẫn liên hệ, nói rõ liên hệ để xác nhận điều người dùng đang hỏi.
+- KHÔNG gộp hai quy định khác nhau thành một câu: mỗi quy định giữ đúng đối tượng và yêu cầu của nó (yêu cầu của "hồ sơ" không gán sang "báo cáo" và ngược lại).
 - Khi nêu một mức tiền, quyền lợi hay thời hạn, nêu luôn các ngoại lệ và lưu ý đi kèm trong cùng đoạn tài liệu (ví dụ "không áp dụng nếu...", "trừ trường hợp...", "không tính nếu nghỉ trong 7 ngày đầu").
 - Câu hỏi nêu tên một quy định hay tài liệu cụ thể (ví dụ "theo quy định hỗ trợ chứng chỉ") thì trả lời theo và trích nguồn từ chính tài liệu đó nếu nó có nội dung trả lời.
 - Khi tài liệu có ví dụ cụ thể về hành vi (ví dụ: cấm lăng mạ, cấm mặc đồ phản cảm, cấm gây ồn ào...), hãy NÊU ra những ví dụ đó để câu trả lời cụ thể và thực tế, không chỉ nói chung chung.
@@ -1149,6 +1152,10 @@ async def process_chat(
     if is_salary_intent(message):
         trace["route"] = "rule:salary"
         return build_salary_hidden_response()
+
+    if role != RoleEnum.admin.value and is_all_staff_data_request(message):
+        trace["route"] = "rule:other_employee_denied"
+        return build_employee_lookup_denied_response()
 
     if role != RoleEnum.admin.value and is_others_pay_request(message):
         requester = await db.get(EmployeeORM, employee_id)
